@@ -1,9 +1,9 @@
 // PomodoroStatusItem.swift
 //
 // The menu bar countdown. Its own status item, shown only while a session
-// or break is under way (whatever Config.showMenuBarIcon says), with a menu
-// whose first item is the next thing to do: start the break, pause or
-// resume, then skip ahead or stop.
+// or break is under way (whatever Config.showMenuBarIcon says). Its menu
+// opens on a timer face (PomodoroMenuView), then the thing to do now
+// (start the break, pause or resume), skipping ahead, and stop.
 
 import Cocoa
 
@@ -14,7 +14,10 @@ final class PomodoroStatusItem: NSObject {
     /// Built once and handed to each new status item: a menu item can only
     /// belong to one menu.
     private let menu = NSMenu()
+    /// The timer face (PomodoroMenuView). Its title, not drawn, is the
+    /// headline, for VoiceOver and the self-test.
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let face = PomodoroMenuView(frame: .zero)
     /// Start, pause or resume the phase, depending on its state.
     private let primaryItem = NSMenuItem(title: "Pause Focus", action: nil, keyEquivalent: "")
     /// "Skip to Break" during focus, back to focus during a break.
@@ -31,6 +34,7 @@ final class PomodoroStatusItem: NSObject {
         var appearsDisabled: Bool { item?.button?.appearsDisabled ?? false }
         var menuTitles: [String] { menu.items.map(\.title) }
         var menuForSelfTest: NSMenu { menu }
+        var faceForSelfTest: PomodoroMenuView { face }
     #endif
 
     init(timer: PomodoroTimer) {
@@ -75,6 +79,14 @@ final class PomodoroStatusItem: NSObject {
         if statusLine.title != headline {
             button.toolTip = headline
             statusLine.title = headline
+        }
+        var endTime: String?
+        if case .running(_, let endsAt) = state { endTime = Self.endTimeFormatter.string(from: endsAt) }
+        if let content = PomodoroMenuContent(
+            state: state, remaining: remaining, phaseLength: timer.phaseLength,
+            completedFocusSessions: timer.completedFocusSessions, endTime: endTime)
+        {
+            face.show(content)
         }
 
         let primary = Self.primaryAction(state: state)
@@ -152,7 +164,8 @@ final class PomodoroStatusItem: NSObject {
     }
 
     private func buildMenu() {
-        // No action, so the menu shows it disabled: it's a label.
+        // The menu sizes itself to the view's frame, which `show` sets.
+        statusLine.view = face
         menu.addItem(statusLine)
         menu.addItem(.separator())
         for (menuItem, action) in [

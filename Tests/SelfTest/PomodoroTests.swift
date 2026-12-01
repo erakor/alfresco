@@ -53,6 +53,7 @@ enum PomodoroTests {
         alertResources()
         messages()
         statusItemFollowsTimer()
+        menuFace()
         naturalPhaseEnds()
         pauseAfterTheEnd()
         wakeFromSleep()
@@ -254,6 +255,69 @@ enum PomodoroTests {
         check(
             "alert: stopping plays no sound and posts nothing",
             recorder.sounds.isEmpty && recorder.notifications.isEmpty)
+    }
+
+    // MARK: Timer face
+
+    private static func menuFace() {
+        let total = Config.pomodoroSessionsBeforeLongBreak
+        let short = PomodoroPhase.shortBreak
+        let later = Date(timeIntervalSince1970: 1_800_000_000)
+        func face(_ state: PomodoroState, _ left: TimeInterval, _ length: TimeInterval, done: Int = 1) -> String {
+            var endTime: String?
+            if case .running = state { endTime = "14:32" }
+            let content = PomodoroMenuContent(
+                state: state, remaining: left, phaseLength: length, completedFocusSessions: done, endTime: endTime)
+            guard let content else { return "nil" }
+            let percent = Int((content.progress * 100).rounded())
+            return [content.clock, content.badge, "\(content.tint)", "\(percent)%", content.subtitle, content.cycle]
+                .joined(separator: " | ")
+        }
+        func expect(_ name: String, _ got: String, _ wanted: String) {
+            check("face: \(name)", got == wanted, "got \(got)")
+        }
+        let one = "●" + String(repeating: "○", count: total - 1)
+
+        expect("none while idle", face(.idle, 0, 0), "nil")
+        expect(
+            "running focus", face(.running(.focus, endsAt: later), 1125, 1500),
+            "18:45 | FOCUS 2 OF \(total) | focus | 25% | Ends at 14:32 | \(one)")
+        expect(
+            "a typed 50 min session fills by its own length", face(.running(.focus, endsAt: later), 2400, 3000),
+            "40:00 | FOCUS 2 OF \(total) | focus | 20% | Ends at 14:32 | \(one)")
+        expect(
+            "a paused focus session is grey and says what's next", face(.paused(.focus, remaining: 600), 600, 1500),
+            "10:00 | PAUSED | neutral | 60% | Focus 2 of \(total), then a \(short.minutes) min short break | \(one)")
+        expect(
+            "a waiting break is green, empty and ready",
+            face(.paused(short, remaining: short.duration), short.duration, short.duration),
+            "\(PomodoroTimer.format(short.duration)) | SHORT BREAK | rest | 0% | Ready when you are | \(one)")
+        expect(
+            "a running break says when focus is back", face(.running(short, endsAt: later), 150, 300),
+            "2:30 | SHORT BREAK | rest | 50% | Back to focus at 14:32 | \(one)")
+        expect(
+            "a paused long break", face(.paused(.longBreak, remaining: 60), 60, 600, done: total),
+            "1:00 | PAUSED | neutral | 90% | Long break, then a new cycle | \(String(repeating: "●", count: total))")
+
+        // Through the status item, with the timer's phase length.
+        let clock = TestClock()
+        let timer = makeTimer(clock)
+        let item = PomodoroStatusItem(timer: timer)
+        timer.connect(to: item)
+        timer.startFocus(minutes: 50)
+        check("face: the timer keeps a typed length", timer.phaseLength == 3000, "\(timer.phaseLength)")
+        clock.advance(600)
+        timer.tickForSelfTest()
+        let shown = item.faceForSelfTest.contentForSelfTest
+        let progress = shown?.progress ?? -1
+        check("face: the menu shows the running session", shown?.clock == "40:00", shown?.clock ?? "nil")
+        check("face: and how much has gone by", abs(progress - 0.2) < 0.0001, "\(progress)")
+        SelfTest.render(as: "pomodoro-menu-focus") { item.faceForSelfTest.renderForSelfTest(appearance: $0) }
+        timer.skip()
+        check("face: a break takes its own length", timer.phaseLength == short.duration, "\(timer.phaseLength)")
+        SelfTest.render(as: "pomodoro-menu-break") { item.faceForSelfTest.renderForSelfTest(appearance: $0) }
+        timer.stop()
+        check("face: idle has no length", timer.phaseLength == 0, "\(timer.phaseLength)")
     }
 
     // MARK: Phase ends
@@ -580,6 +644,8 @@ enum PomodoroTests {
             "relaunch-read: the paused focus session is back", timer.state.phase == .focus && timer.state.isPaused,
             "state is \(timer.state)")
         let remaining = timer.remaining() ?? 0
+        check(
+            "relaunch-read: the session's typed length is back", timer.phaseLength == 60, "\(timer.phaseLength)")
         check("relaunch-read: about a minute left", remaining > 50 && remaining <= 60, "remaining \(remaining)")
         check("relaunch-read: the menu bar item is back", item.isShown)
         check(

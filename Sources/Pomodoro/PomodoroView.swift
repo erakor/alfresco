@@ -150,12 +150,7 @@ final class PomodoroView: NSView {
     /// The card's color: red for focus, green for a break, neutral while
     /// idle or paused, when the clock is dimmed too.
     private func applyTint(_ tint: PomodoroViewContent.Tint) {
-        let color: NSColor
-        switch tint {
-        case .neutral: color = .secondaryLabelColor
-        case .focus: color = .systemRed
-        case .rest: color = .systemGreen
-        }
+        let color = tint.color
         let muted = tint == .neutral
         card.layer?.backgroundColor = color.withAlphaComponent(muted ? 0.1 : 0.16).cgColor
         icon.contentTintColor = color

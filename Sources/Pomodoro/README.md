@@ -3,9 +3,12 @@
 Type `/pomo` in the [launcher](../Launcher/README.md) and press Enter to start a
 25 minute focus session. The countdown shows in the menu bar (a timer icon for
 focus, a cup for breaks) for as long as a session or break is under way, and
-disappears when it's over. Its menu says where you are and what's next ("Focus
-2 of 4 · ends at 14:32", "Focus 2 of 4 done · 5 min break up next"), and its
-first item is the thing to do now:
+disappears when it's over. Its menu opens on a timer face: the time left in
+large digits, a badge for the phase ("FOCUS 2 OF 4", "SHORT BREAK", "PAUSED"),
+a progress bar in the phase's color (red for focus, green for a break, grey
+while paused), what's next ("Ends at 14:32", "Back to focus at 14:40", "Ready
+when you are") and the cycle so far (`●●○○`). Under it, the first item is the
+thing to do now:
 
 | State         | Menu                                                        |
 | ------------- | ----------------------------------------------------------- |
@@ -91,4 +94,5 @@ In `Sources/App/Config.swift` (rebuild after a change):
   what one would do now (the launcher's hint).
 - `PomodoroView.swift`: the timer under the launcher input.
 - `PomodoroStatusItem.swift`: the menu bar countdown and its menu.
+- `PomodoroMenuView.swift`: the timer face at the top of that menu.
 - `PomodoroAlert.swift`: the sound and the notification.

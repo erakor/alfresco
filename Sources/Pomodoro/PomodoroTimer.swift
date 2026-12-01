@@ -72,6 +72,9 @@ final class PomodoroTimer: NSObject {
     /// many did on that day (focusSessionsToday).
     private var lastFocusEnd: Date?
     private var focusSessionsOnLastDay = 0
+    /// The current phase's whole length (a focus session's can be typed),
+    /// for the menu's progress bar. 0 while idle.
+    private(set) var phaseLength: TimeInterval = 0
 
     /// Called after every change, and every second while running: the menu
     /// bar item and the launcher's pomodoro view, in the order added.
@@ -132,6 +135,7 @@ final class PomodoroTimer: NSObject {
     func startFocus(minutes: Int? = nil) {
         completedFocusSessions = Self.cycleCountAtStart(completedFocusSessions)
         let duration = minutes.map { TimeInterval($0) * 60 } ?? PomodoroPhase.focus.duration
+        phaseLength = duration
         transition(to: .running(.focus, endsAt: now().addingTimeInterval(duration)))
     }
 
@@ -254,6 +258,7 @@ final class PomodoroTimer: NSObject {
             }
             let next: PomodoroPhase =
                 completedFocusSessions >= Config.pomodoroSessionsBeforeLongBreak ? .longBreak : .shortBreak
+            phaseLength = next.duration
             transition(
                 to: autoStart
                     ? .running(next, endsAt: now().addingTimeInterval(next.duration))
@@ -282,6 +287,7 @@ final class PomodoroTimer: NSObject {
 
     private func transition(to newState: PomodoroState) {
         state = newState
+        if newState == .idle { phaseLength = 0 }
         updateTicker()
         save()
         notifyObservers()
@@ -355,7 +361,8 @@ final class PomodoroTimer: NSObject {
     private func save() {
         var stored = StoredPomodoro(
             phase: state.phase, completedFocusSessions: completedFocusSessions,
-            lastFocusEnd: lastFocusEnd, focusSessionsOnLastDay: focusSessionsOnLastDay)
+            lastFocusEnd: lastFocusEnd, focusSessionsOnLastDay: focusSessionsOnLastDay,
+            phaseLength: state == .idle ? nil : phaseLength)
         switch state {
         case .idle: break
         case .running(_, let endsAt): stored.endsAt = endsAt
@@ -400,15 +407,25 @@ final class PomodoroTimer: NSObject {
                 break
             }
             state = .running(phase, endsAt: endsAt)
+            phaseLength = Self.restoredLength(stored.phaseLength, phase: phase, left: left, longest: longest)
             if left <= 0 {
                 finish(phase, alert: false, autoStart: false, ranOutAt: endsAt)
             }
         case (let phase?, nil, let remaining?) where remaining > 0 && remaining <= longest:
             state = .paused(phase, remaining: remaining)
+            phaseLength = Self.restoredLength(stored.phaseLength, phase: phase, left: remaining, longest: longest)
         default:
             state = .idle
         }
         updateTicker()
+    }
+
+    /// The saved length (absent in older files: the phase's Config one),
+    /// never less than the time left nor more than any phase can last.
+    private static func restoredLength(
+        _ saved: TimeInterval?, phase: PomodoroPhase, left: TimeInterval, longest: TimeInterval
+    ) -> TimeInterval {
+        min(max(saved ?? phase.duration, left), longest)
     }
 }
 
@@ -425,8 +442,9 @@ extension PomodoroTimer {
 }
 
 /// pomodoro.json: the phase with its end date (running) or time left
-/// (paused), the cycle count, and the day's finished focus sessions (absent
-/// from files older builds wrote, which then read as none today).
+/// (paused), the cycle count, the day's finished focus sessions (absent
+/// from files older builds wrote, which then read as none today) and the
+/// phase's whole length.
 private struct StoredPomodoro: Codable {
     var phase: PomodoroPhase?
     var endsAt: Date?
@@ -434,4 +452,6 @@ private struct StoredPomodoro: Codable {
     var completedFocusSessions: Int
     var lastFocusEnd: Date?
     var focusSessionsOnLastDay: Int?
+    /// Absent in files older builds wrote.
+    var phaseLength: TimeInterval?
 }

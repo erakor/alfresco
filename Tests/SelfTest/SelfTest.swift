@@ -105,6 +105,25 @@ enum SelfTest {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory.appendingPathComponent("\(name)-\(UUID().uuidString).json")
     }
+
+    /// Writes <name>-light.png and <name>-dark.png in SELFTEST_RENDER_DIR,
+    /// when it is set (CI uploads them).
+    static func render(as name: String, png: (NSAppearance.Name) -> Data?) {
+        guard let folder = ProcessInfo.processInfo.environment["SELFTEST_RENDER_DIR"], !folder.isEmpty else { return }
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let file = URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(suffix).png")
+            guard let data = png(appearance) else {
+                check("\(name) renders in \(suffix) mode", false)
+                continue
+            }
+            do {
+                try data.write(to: file)
+                check("\(name) renders in \(suffix) mode", true)
+            } catch {
+                check("\(name) renders in \(suffix) mode", false, error.localizedDescription)
+            }
+        }
+    }
 }
 
 @MainActor
