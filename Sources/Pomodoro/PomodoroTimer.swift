@@ -73,7 +73,7 @@ final class PomodoroTimer: NSObject {
     private var lastFocusEnd: Date?
     private var focusSessionsOnLastDay = 0
     /// The current phase's whole length (a focus session's can be typed),
-    /// for the menu's progress bar. 0 while idle.
+    /// for the menu's progress bar. Not read while idle.
     private(set) var phaseLength: TimeInterval = 0
 
     /// Called after every change, and every second while running: the menu
@@ -287,7 +287,6 @@ final class PomodoroTimer: NSObject {
 
     private func transition(to newState: PomodoroState) {
         state = newState
-        if newState == .idle { phaseLength = 0 }
         updateTicker()
         save()
         notifyObservers()
@@ -362,7 +361,7 @@ final class PomodoroTimer: NSObject {
         var stored = StoredPomodoro(
             phase: state.phase, completedFocusSessions: completedFocusSessions,
             lastFocusEnd: lastFocusEnd, focusSessionsOnLastDay: focusSessionsOnLastDay,
-            phaseLength: state == .idle ? nil : phaseLength)
+            phaseLength: phaseLength)
         switch state {
         case .idle: break
         case .running(_, let endsAt): stored.endsAt = endsAt

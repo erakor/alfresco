@@ -8,7 +8,7 @@
 import Cocoa
 
 @MainActor
-final class PomodoroStatusItem: NSObject {
+final class PomodoroStatusItem: NSObject, NSMenuDelegate {
     private let timer: PomodoroTimer
     private var item: NSStatusItem?
     /// Built once and handed to each new status item: a menu item can only
@@ -17,7 +17,7 @@ final class PomodoroStatusItem: NSObject {
     /// The timer face (PomodoroMenuView). Its title, not drawn, is the
     /// headline, for VoiceOver and the self-test.
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let face = PomodoroMenuView(frame: .zero)
+    private let face = PomodoroMenuView()
     /// Start, pause or resume the phase, depending on its state.
     private let primaryItem = NSMenuItem(title: "Pause Focus", action: nil, keyEquivalent: "")
     /// "Skip to Break" during focus, back to focus during a break.
@@ -25,6 +25,16 @@ final class PomodoroStatusItem: NSObject {
     private let stopItem = NSMenuItem(title: "Stop Pomodoro", action: nil, keyEquivalent: "")
     /// The phase whose icon the button shows, so it is only set on change.
     private var shownPhase: PomodoroPhase?
+    /// What the headline and the menu items were made for: they change only
+    /// with it, not on every tick.
+    private var shownKey: ShownKey?
+    /// The face follows each tick only while it can be seen.
+    private var isMenuOpen = false
+
+    private struct ShownKey: Equatable {
+        var state: PomodoroState
+        var completedFocusSessions: Int
+    }
 
     #if SELFTEST
         // What the menu bar shows, for the self-test.
@@ -35,6 +45,8 @@ final class PomodoroStatusItem: NSObject {
         var menuTitles: [String] { menu.items.map(\.title) }
         var menuForSelfTest: NSMenu { menu }
         var faceForSelfTest: PomodoroMenuView { face }
+        func openForSelfTest() { menuWillOpen(menu) }
+        func closeForSelfTest() { menuDidClose(menu) }
     #endif
 
     init(timer: PomodoroTimer) {
@@ -52,6 +64,7 @@ final class PomodoroStatusItem: NSObject {
                 NSStatusBar.system.removeStatusItem(item)
                 self.item = nil
                 shownPhase = nil
+                shownKey = nil
             }
             return
         }
@@ -73,38 +86,57 @@ final class PomodoroStatusItem: NSObject {
             button.title = " " + PomodoroTimer.format(remaining)
             button.appearsDisabled = state.isPaused
         }
-        let headline = Self.headline(
-            state: state, remaining: remaining, completedFocusSessions: timer.completedFocusSessions)
-        // Set only on change: a new tool tip dismisses the one being read.
-        if statusLine.title != headline {
-            button.toolTip = headline
-            statusLine.title = headline
-        }
-        var endTime: String?
-        if case .running(_, let endsAt) = state { endTime = Self.endTimeFormatter.string(from: endsAt) }
-        if let content = PomodoroMenuContent(
-            state: state, remaining: remaining, phaseLength: timer.phaseLength,
-            completedFocusSessions: timer.completedFocusSessions, endTime: endTime)
-        {
-            face.show(content)
-        }
+        if isMenuOpen { showFace() }
 
-        let primary = Self.primaryAction(state: state)
-        setItem(primaryItem, title: primary.title, symbol: primary.symbol)
-        setItem(
-            nextItem, title: phase == .focus ? "Skip to Break" : Self.focusNowTitle(state: state),
-            symbol: "forward.end.fill")
+        // A running phase's state holds its end date, so this is once per
+        // change, not per tick.
+        let key = ShownKey(state: state, completedFocusSessions: timer.completedFocusSessions)
+        guard key != shownKey else { return }
+        shownKey = key
+        let headline = Self.headline(
+            state: state, remaining: remaining, completedFocusSessions: key.completedFocusSessions,
+            endTime: state.endTimeText)
+        button.toolTip = headline
+        statusLine.title = headline
+        let primary = Self.primaryAction(state: state, phase: phase)
+        primaryItem.title = primary.title
+        primaryItem.image = NSImage(systemSymbolName: primary.symbol, accessibilityDescription: nil)
+        nextItem.title =
+            phase == .focus
+            ? "Skip to Break" : state.isWaitingBreak ? "Skip Break, Start Focus" : "Start Focus Now"
+    }
+
+    private func showFace() {
+        let state = timer.state
+        guard let remaining = timer.remaining(),
+            let content = PomodoroMenuContent(
+                state: state, remaining: remaining, phaseLength: timer.phaseLength,
+                completedFocusSessions: timer.completedFocusSessions, endTime: state.endTimeText)
+        else { return }
+        face.show(content)
+    }
+
+    // MARK: Menu
+
+    func menuWillOpen(_ menu: NSMenu) {
+        isMenuOpen = true
+        showFace()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        isMenuOpen = false
     }
 
     /// The status line, also the button's tool tip: where the cycle is and
     /// what comes next, e.g. "Focus 2 of 4 · ends at 14:32" or "Focus 2 of 4
     /// done · 5 min break up next".
-    static func headline(state: PomodoroState, remaining: TimeInterval, completedFocusSessions: Int) -> String {
+    /// `endTime` is a running phase's end as shown.
+    static func headline(
+        state: PomodoroState, remaining: TimeInterval, completedFocusSessions: Int, endTime: String?
+    ) -> String {
         guard let phase = state.phase else { return "Pomodoro" }
         let total = Config.pomodoroSessionsBeforeLongBreak
         let left = PomodoroTimer.format(remaining)
-        var endTime: String?
-        if case .running(_, let endsAt) = state { endTime = endTimeFormatter.string(from: endsAt) }
         switch phase {
         case .focus:
             let name = "Focus \(min(completedFocusSessions + 1, total)) of \(total)"
@@ -125,33 +157,11 @@ final class PomodoroStatusItem: NSObject {
 
     /// The first menu item, the one thing to do now: start a waiting break,
     /// resume a paused phase or pause a running one.
-    static func primaryAction(state: PomodoroState) -> (title: String, symbol: String) {
-        guard let phase = state.phase else { return ("Start Focus", "play.fill") }
+    static func primaryAction(state: PomodoroState, phase: PomodoroPhase) -> (title: String, symbol: String) {
         let name = phase == .focus ? "Focus" : phase == .longBreak ? "Long Break" : "Break"
         if state.isWaitingBreak { return ("Start \(phase.minutes) min \(name)", "play.fill") }
         if state.isPaused { return ("Resume \(name)", "play.fill") }
         return ("Pause \(name)", "pause.fill")
-    }
-
-    /// The second item during a break: back to work without waiting.
-    static func focusNowTitle(state: PomodoroState) -> String {
-        state.isWaitingBreak ? "Skip Break, Start Focus" : "Start Focus Now"
-    }
-
-    private static let endTimeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        formatter.timeZone = .autoupdatingCurrent
-        return formatter
-    }()
-
-    /// Sets a menu item's title and symbol, only when they change.
-    private func setItem(_ item: NSMenuItem, title: String, symbol: String) {
-        if item.title != title { item.title = title }
-        if item.image?.accessibilityDescription != symbol {
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)
-        }
     }
 
     private func makeStatusItem() -> NSStatusItem {
@@ -164,6 +174,7 @@ final class PomodoroStatusItem: NSObject {
     }
 
     private func buildMenu() {
+        menu.delegate = self
         // The menu sizes itself to the view's frame, which `show` sets.
         statusLine.view = face
         menu.addItem(statusLine)
@@ -177,28 +188,24 @@ final class PomodoroStatusItem: NSObject {
             menuItem.action = action
             menu.addItem(menuItem)
         }
-        stopItem.image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: "stop.fill")
+        nextItem.image = NSImage(systemSymbolName: "forward.end.fill", accessibilityDescription: nil)
+        stopItem.image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: nil)
     }
 
+    // Through PomodoroCommand, like the launcher, so both act alike in
+    // every state.
+
     @objc private func togglePause() {
-        if timer.state.isPaused {
-            timer.resume()
-        } else {
-            timer.pause()
-        }
+        timer.run(.toggle)
     }
 
     /// Focus: on to the break. A break: a new focus session right away
-    /// (startFocus replaces it, keeping the cycle count).
+    /// (it replaces the break, keeping the cycle count).
     @objc private func goToNext() {
-        if timer.state.phase == .focus {
-            timer.skip()
-        } else {
-            timer.startFocus()
-        }
+        timer.run(timer.state.phase == .focus ? .skip : .start(minutes: nil))
     }
 
     @objc private func stop() {
-        timer.stop()
+        timer.run(.stop)
     }
 }

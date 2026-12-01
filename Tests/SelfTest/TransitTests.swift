@@ -281,7 +281,7 @@ enum TransitTests {
         check("menu bar: without a service, no trains", view.boardForSelfTest == nil)
         check("menu bar: no alerts section before an answer", view.alertsTitleForSelfTest == nil)
         check("menu bar: a short board while there is only a status", view.frame.height < TransitView.height)
-        render(view, as: "transit-menu-setup")
+        SelfTest.render(view, as: "transit-menu-setup")
 
         provider.setSnapshotForSelfTest(sampleBoard())
         provider.setAlertsForSelfTest(
@@ -310,7 +310,7 @@ enum TransitTests {
             "menu bar: the tool tip names it",
             item.toolTipForSelfTest?.hasPrefix("Next trains · 1 service alert, 1 planned change\n") == true,
             item.toolTipForSelfTest ?? "nil")
-        render(view, as: "transit-menu")
+        SelfTest.render(view, as: "transit-menu")
 
         provider.setAlertsForSelfTest(TransitAlerts(alerts: [alert("3", planned: true)], fetchedAt: Date()))
         item.providerDidUpdateForSelfTest()
@@ -400,10 +400,5 @@ enum TransitTests {
     /// <name>-dark.png in SELFTEST_RENDER_DIR, when it is set (CI uploads them).
     private static func render(_ controller: LauncherController, as name: String) {
         SelfTest.render(as: name) { controller.renderForSelfTest(appearance: $0) }
-    }
-
-    /// The same for a view (the menu bar item's menu).
-    private static func render(_ view: NSView, as name: String) {
-        SelfTest.render(as: name) { view.renderForSelfTest(appearance: $0) }
     }
 }

@@ -308,16 +308,23 @@ enum PomodoroTests {
         check("face: the timer keeps a typed length", timer.phaseLength == 3000, "\(timer.phaseLength)")
         clock.advance(600)
         timer.tickForSelfTest()
+        check("face: not filled while the menu is closed", item.faceForSelfTest.contentForSelfTest == nil)
+        item.openForSelfTest()
         let shown = item.faceForSelfTest.contentForSelfTest
         let progress = shown?.progress ?? -1
         check("face: the menu shows the running session", shown?.clock == "40:00", shown?.clock ?? "nil")
         check("face: and how much has gone by", abs(progress - 0.2) < 0.0001, "\(progress)")
-        SelfTest.render(as: "pomodoro-menu-focus") { item.faceForSelfTest.renderForSelfTest(appearance: $0) }
+        clock.advance(1)
+        timer.tickForSelfTest()
+        check(
+            "face: it follows the clock while open", item.faceForSelfTest.contentForSelfTest?.clock == "39:59",
+            item.faceForSelfTest.contentForSelfTest?.clock ?? "nil")
+        SelfTest.render(item.faceForSelfTest, as: "pomodoro-menu-focus")
         timer.skip()
         check("face: a break takes its own length", timer.phaseLength == short.duration, "\(timer.phaseLength)")
-        SelfTest.render(as: "pomodoro-menu-break") { item.faceForSelfTest.renderForSelfTest(appearance: $0) }
+        SelfTest.render(item.faceForSelfTest, as: "pomodoro-menu-break")
+        item.closeForSelfTest()
         timer.stop()
-        check("face: idle has no length", timer.phaseLength == 0, "\(timer.phaseLength)")
     }
 
     // MARK: Phase ends

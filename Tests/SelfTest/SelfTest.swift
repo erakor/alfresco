@@ -106,6 +106,11 @@ enum SelfTest {
         return directory.appendingPathComponent("\(name)-\(UUID().uuidString).json")
     }
 
+    /// The same for a view drawn on its own (a menu's custom view).
+    static func render(_ view: NSView, as name: String) {
+        render(as: name) { view.renderForSelfTest(appearance: $0) }
+    }
+
     /// Writes <name>-light.png and <name>-dark.png in SELFTEST_RENDER_DIR,
     /// when it is set (CI uploads them).
     static func render(as name: String, png: (NSAppearance.Name) -> Data?) {

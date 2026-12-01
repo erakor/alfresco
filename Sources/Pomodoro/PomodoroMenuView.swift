@@ -32,40 +32,32 @@ struct PomodoroMenuContent: Equatable {
     ) {
         guard let phase = state.phase else { return nil }
         let total = Config.pomodoroSessionsBeforeLongBreak
-        let done = min(max(0, completedFocusSessions), total)
-        let session = min(done + 1, total)
+        let session = min(max(0, completedFocusSessions) + 1, total)
         clock = PomodoroTimer.format(remaining)
-        cycle = String(repeating: "●", count: done) + String(repeating: "○", count: total - done)
+        cycle = PomodoroViewContent.cycleDots(done: completedFocusSessions)
         progress = phaseLength > 0 ? min(max(1 - remaining / phaseLength, 0), 1) : 0
-
         let phaseBadge = phase == .focus ? "Focus \(session) of \(total)".uppercased() : phase.name.uppercased()
-        // What comes after this phase.
-        let next: String
-        switch phase {
-        case .focus:
-            let breakPhase: PomodoroPhase = session >= total ? .longBreak : .shortBreak
-            next = "Focus \(session) of \(total), then a \(breakPhase.minutes) min \(breakPhase.noun)"
-        case .shortBreak: next = "Short break, then focus \(session) of \(total)"
-        case .longBreak: next = "Long break, then a new cycle"
-        }
 
-        switch state {
-        case .idle:
-            return nil
-        case .running:
+        if case .running = state {
             badge = phaseBadge
-            tint = phase.isBreak ? .rest : .focus
+            tint = PomodoroViewContent.Tint(running: phase)
             let end = endTime ?? ""
             subtitle = phase == .shortBreak ? "Back to focus at \(end)" : "Ends at \(end)"
-        case .paused where state.isWaitingBreak:
+        } else if state.isWaitingBreak {
             // Not dimmed: it's waiting for a click, not stopped.
             badge = phaseBadge
             tint = .rest
             subtitle = "Ready when you are"
-        case .paused:
+        } else {
             badge = "PAUSED"
             tint = .neutral
-            subtitle = next
+            switch phase {
+            case .focus:
+                let breakPhase: PomodoroPhase = session >= total ? .longBreak : .shortBreak
+                subtitle = "Focus \(session) of \(total), then a \(breakPhase.minutes) min \(breakPhase.noun)"
+            case .shortBreak: subtitle = "Short break, then focus \(session) of \(total)"
+            case .longBreak: subtitle = "Long break, then a new cycle"
+            }
         }
     }
 }
@@ -102,8 +94,8 @@ final class PomodoroMenuView: NSView {
 
     override var isFlipped: Bool { true }
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 90))
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
         clockLabel.font = .monospacedDigitSystemFont(ofSize: 30, weight: .light)
         for label in [clockLabel, badgeLabel, subtitleLabel, cycleLabel] {
             label.lineBreakMode = .byTruncatingTail
@@ -115,26 +107,20 @@ final class PomodoroMenuView: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    /// Called on every timer tick; lays out again only when a text changed
-    /// (most ticks change the clock and the bar).
+    /// Called each second while the menu is open.
     func show(_ content: PomodoroMenuContent) {
         guard content != shown else { return }
-        let old = shown
         shown = content
-        if content.clock != old?.clock { clockLabel.stringValue = content.clock }
+        clockLabel.stringValue = content.clock
         clockLabel.textColor = content.tint == .neutral ? .secondaryLabelColor : .labelColor
-        if content.badge != old?.badge || content.subtitle != old?.subtitle || content.cycle != old?.cycle
-            || content.clock.count != old?.clock.count
-        {
-            badgeLabel.stringValue = content.badge
-            subtitleLabel.stringValue = content.subtitle
-            cycleLabel.stringValue = content.cycle
-            layout(content)
-        }
+        badgeLabel.stringValue = content.badge
+        subtitleLabel.stringValue = content.subtitle
+        cycleLabel.stringValue = content.cycle
+        layout()
         needsDisplay = true
     }
 
-    private func layout(_ content: PomodoroMenuContent) {
+    private func layout() {
         let width = Self.width - Self.inset * 2
         clockLabel.sizeToFit()
         clockLabel.frame.origin = NSPoint(x: Self.inset - 2, y: 8)
@@ -161,21 +147,18 @@ final class PomodoroMenuView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let shown else { return }
         let color = shown.tint.color
-        NSBezierPath(roundedRect: badgeRect, xRadius: 4, yRadius: 4).fill(with: color)
-        let radius = Self.barHeight / 2
-        NSBezierPath(roundedRect: barRect, xRadius: radius, yRadius: radius).fill(with: .separatorColor)
-        var fill = barRect
-        fill.size.width = (barRect.width * shown.progress).rounded()
-        if fill.width > 0 {
-            fill.size.width = max(fill.width, Self.barHeight)
-            NSBezierPath(roundedRect: fill, xRadius: radius, yRadius: radius).fill(with: color)
+        func fill(_ rect: NSRect, radius: CGFloat, _ color: NSColor) {
+            color.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
         }
-    }
-}
-
-extension NSBezierPath {
-    fileprivate func fill(with color: NSColor) {
-        color.setFill()
-        fill()
+        let radius = Self.barHeight / 2
+        fill(badgeRect, radius: 4, color)
+        fill(barRect, radius: radius, .separatorColor)
+        var bar = barRect
+        bar.size.width = (barRect.width * shown.progress).rounded()
+        if bar.width > 0 {
+            bar.size.width = max(bar.width, Self.barHeight)
+            fill(bar, radius: radius, color)
+        }
     }
 }
