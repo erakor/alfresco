@@ -54,6 +54,13 @@ enum PomodoroState: Equatable, Sendable {
         if case .paused = self { return true }
         return false
     }
+
+    /// A break that hasn't started: paused at its full length, waiting for
+    /// a click (Config.pomodoroAutoStartBreaks off, or after a relaunch).
+    var isWaitingBreak: Bool {
+        if case .paused(let phase, let remaining) = self { return phase.isBreak && remaining >= phase.duration }
+        return false
+    }
 }
 
 @MainActor
@@ -221,21 +228,6 @@ final class PomodoroTimer: NSObject {
         case .running(_, let endsAt): return max(0, endsAt.timeIntervalSince(now()))
         case .paused(_, let remaining): return remaining
         }
-    }
-
-    /// e.g. "Focus 2 of 4, 18:42 left" or "Short break, paused, 3:10 left".
-    var summary: String {
-        guard let phase = state.phase, let remaining = remaining() else { return "Pomodoro" }
-        let total = Config.pomodoroSessionsBeforeLongBreak
-        var parts: [String]
-        switch phase {
-        case .focus: parts = ["Focus \(min(completedFocusSessions + 1, total)) of \(total)"]
-        case .shortBreak: parts = ["Short break, \(completedFocusSessions) of \(total) done"]
-        case .longBreak: parts = ["Long break"]
-        }
-        if state.isPaused { parts.append("paused") }
-        parts.append("\(Self.format(remaining)) left")
-        return parts.joined(separator: ", ")
     }
 
     /// m:ss, rounded up so the last second reads 0:01 rather than 0:00.

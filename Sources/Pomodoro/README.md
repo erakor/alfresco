@@ -3,8 +3,20 @@
 Type `/pomo` in the [launcher](../Launcher/README.md) and press Enter to start a
 25 minute focus session. The countdown shows in the menu bar (a timer icon for
 focus, a cup for breaks) for as long as a session or break is under way, and
-disappears when it's over. Its menu shows where you are in the cycle ("Focus 2
-of 4, 18:42 left") and has Pause / Resume, Skip and Stop.
+disappears when it's over. Its menu says where you are and what's next ("Focus
+2 of 4 · ends at 14:32", "Focus 2 of 4 done · 5 min break up next"), and its
+first item is the thing to do now:
+
+| State         | Menu                                                        |
+| ------------- | ----------------------------------------------------------- |
+| Focus running | Pause Focus · Skip to Break · Stop Pomodoro                 |
+| Focus paused  | Resume Focus · Skip to Break · Stop Pomodoro                |
+| Break waiting | Start 5 min Break · Skip Break, Start Focus · Stop Pomodoro |
+| Break running | Pause Break · Start Focus Now · Stop Pomodoro               |
+| Break paused  | Resume Break · Start Focus Now · Stop Pomodoro              |
+
+A break waiting to start shows "Start Break" in the menu bar instead of a
+frozen clock.
 
 | Input         | Does                                                                  |
 | ------------- | --------------------------------------------------------------------- |
@@ -20,7 +32,8 @@ While you type `/pomo` (or any command pointing at `alfresco://pomodoro/...`),
 the launcher shows the timer under the input instead of the suggestion list:
 
 - A card with the phase ("FOCUS 2 OF 4", "SHORT BREAK"), the time left
-  counting down, when it ends (or "Paused"), and what comes next ("Then a
+  counting down, when it ends (or "Paused", or "Ready when you are" for a
+  break that hasn't started), and what comes next ("Then a
   5 min break"). Red during focus, green during a break, grey while idle or
   paused. While idle it shows the length Enter would start: 25:00, or 50:00
   for `/pomo 50`.
@@ -32,14 +45,14 @@ the launcher shows the timer under the input instead of the suggestion list:
   count them on the same day, for this week's total in
   [`/stats`](../Stats/README.md).
 - The hint says what Enter will do with the timer as it is now: "↩ Start a
-  25 min focus session", "↩ Pause the focus session", "↩ Resume the short
-  break", "↩ Replace the focus session with a 50 min focus session". When
+  25 min focus session", "↩ Pause the focus session", "↩ Start the 5 min
+  short break", "↩ Resume the short break", "↩ Replace the focus session with a 50 min focus session". When
   the action wouldn't apply, it says why instead ("Nothing to pause",
   "Already running") and Enter beeps.
 
 - After a focus session comes a 5 minute break, or a 15 minute one after
-  every 4th session. The break waits, paused, in the menu bar until you start
-  it: Resume in the menu, or `/pomo` in the launcher. When it ends the timer
+  every 4th session. The break waits in the menu bar until you start it:
+  Start Break in the menu, or `/pomo` in the launcher. When it ends the timer
   stops until you type `/pomo` again.
 - When a session or break runs out, a sound plays (`Glass`). When you run
   `build/Launcher.app`, a macOS notification is shown too. macOS asks once

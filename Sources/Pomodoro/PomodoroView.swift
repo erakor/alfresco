@@ -23,7 +23,7 @@ struct PomodoroViewContent: Equatable {
     var clock: String
     /// "FOCUS 2 OF 4", "SHORT BREAK", "LONG BREAK".
     var tag: String
-    /// "Ends at 14:32", "Paused", "Not started".
+    /// "Ends at 14:32", "Paused", "Ready when you are" (a break not started yet), "Not started".
     var title: String
     /// "Then a 5 min break", "Then focus 3 of 4", "Cycle complete, then a new one".
     var detail: String
@@ -70,7 +70,7 @@ struct PomodoroViewContent: Equatable {
             title = endTime.map { "Ends at \($0)" } ?? ""
         case .paused:
             tint = .neutral
-            title = "Paused"
+            title = state.isWaitingBreak ? "Ready when you are" : "Paused"
         }
 
         cycle = String(repeating: "●", count: done) + String(repeating: "○", count: total - done)

@@ -76,6 +76,7 @@ extension PomodoroCommand {
         case (.toggle, .running(let phase, _)), (.pause, .running(let phase, _)):
             return Preview(text: "Pause the \(phase.noun)", runs: true)
         case (.toggle, .paused(let phase, _)), (.resume, .paused(let phase, _)):
+            if state.isWaitingBreak { return Preview(text: "Start the \(phase.minutes) min \(phase.noun)", runs: true) }
             return Preview(text: "Resume the \(phase.noun)", runs: true)
         case (.start, .running(let phase, _)), (.start, .paused(let phase, _)):
             return Preview(

@@ -118,6 +118,14 @@ enum PomodoroViewTests {
         expect("toggle while idle starts", .toggle, .idle, "Start a \(focus) min focus session", runs: true)
         expect("toggle while running pauses", .toggle, running, "Pause the focus session", runs: true)
         expect("toggle while paused resumes", .toggle, paused, "Resume the short break", runs: true)
+        let waiting = PomodoroState.paused(.shortBreak, remaining: Config.pomodoroShortBreak)
+        expect(
+            "toggle on a waiting break starts it", .toggle, waiting,
+            "Start the \(PomodoroPhase.shortBreak.minutes) min short break", runs: true)
+        expect(
+            "resume on a waiting long break starts it", .resume,
+            .paused(.longBreak, remaining: Config.pomodoroLongBreak),
+            "Start the \(PomodoroPhase.longBreak.minutes) min long break", runs: true)
         expect("minutes while idle", .start(minutes: 50), .idle, "Start a 50 min focus session", runs: true)
         expect(
             "minutes while running replace it", .start(minutes: 50), running,
@@ -247,6 +255,10 @@ enum PomodoroViewTests {
         check(
             "paused is neutral, with the break's cup", paused.tint == .neutral && paused.symbolName == "cup.and.saucer")
         check("what follows a break", paused.detail == "Then focus 2 of \(total)", paused.detail)
+        let waiting = PomodoroViewContent(
+            state: .paused(.shortBreak, remaining: Config.pomodoroShortBreak), remaining: Config.pomodoroShortBreak,
+            completedFocusSessions: 1, sessionsToday: 1, startMinutes: 25, endTime: nil)
+        check("a waiting break says it's ready", waiting.title == "Ready when you are", waiting.title)
 
         let afterCycle = PomodoroViewContent(
             state: .idle, remaining: nil, completedFocusSessions: total, sessionsToday: total,
@@ -366,7 +378,9 @@ enum PomodoroViewTests {
             controller.pomodoroForSelfTest?.clock == PomodoroTimer.format(Config.pomodoroFocus - 5),
             controller.pomodoroForSelfTest?.clock ?? "nil")
         timer.skip()
-        let breakHint = Config.pomodoroAutoStartBreaks ? "↩ Pause the short break" : "↩ Resume the short break"
+        let breakHint =
+            Config.pomodoroAutoStartBreaks
+            ? "↩ Pause the short break" : "↩ Start the \(PomodoroPhase.shortBreak.minutes) min short break"
         check(
             "shown: the break that follows changes the hint", controller.hintForSelfTest == breakHint,
             controller.hintForSelfTest)
