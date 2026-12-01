@@ -16,7 +16,7 @@ thing to do now:
 | Focus paused  | Resume Focus · Skip to Break · Stop Pomodoro                |
 | Break waiting | Start 5 min Break · Skip Break, Start Focus · Stop Pomodoro |
 | Break running | Pause Break · Start Focus Now · Stop Pomodoro               |
-| Break paused  | Resume Break · Start Focus Now · Stop Pomodoro              |
+| Break paused  | Start Break · Start Focus Now · Stop Pomodoro               |
 
 A break waiting to start shows "Start Break" in the menu bar instead of a
 frozen clock.

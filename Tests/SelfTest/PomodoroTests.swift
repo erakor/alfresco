@@ -244,8 +244,11 @@ enum PomodoroTests {
         timer.tickForSelfTest()
         perform(item, "Pause Break")
         check(
-            "status item: a paused break offers Resume Break", item.menuTitles.contains("Resume Break"),
+            "status item: a paused break offers Start Break", item.menuTitles.contains("Start Break"),
             "menu is \(item.menuTitles)")
+        perform(item, "Start Break")
+        check("status item: Start Break runs the paused break again", !timer.state.isPaused, "state is \(timer.state)")
+        perform(item, "Pause Break")
         perform(item, "Start Focus Now")
         check(
             "status item: Start Focus Now replaces the break with focus 2",
