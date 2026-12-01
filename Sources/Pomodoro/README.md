@@ -38,8 +38,9 @@ the launcher shows the timer under the input instead of the suggestion list:
   "Already running") and Enter beeps.
 
 - After a focus session comes a 5 minute break, or a 15 minute one after
-  every 4th session. The break starts by itself. When it ends the timer stops
-  until you type `/pomo` again.
+  every 4th session. The break waits, paused, in the menu bar until you start
+  it: Resume in the menu, or `/pomo` in the launcher. When it ends the timer
+  stops until you type `/pomo` again.
 - When a session or break runs out, a sound plays (`Glass`). When you run
   `build/Launcher.app`, a macOS notification is shown too. macOS asks once
   for permission the first time you start a session. The plain `./Launcher`
@@ -65,8 +66,8 @@ In `Sources/App/Config.swift` (rebuild after a change):
 
 - `pomodoroFocus` (25 min), `pomodoroShortBreak` (5 min), `pomodoroLongBreak`
   (15 min), `pomodoroSessionsBeforeLongBreak` (4).
-- `pomodoroAutoStartBreaks` (`true`; when `false`, a break waits paused in the
-  menu bar until you resume it).
+- `pomodoroAutoStartBreaks` (`false`: a break waits paused in the menu bar
+  until you resume it; `true` starts it as soon as the focus session ends).
 - `pomodoroSound` (`"Glass"`, any name from `/System/Library/Sounds`).
 
 ## Code
