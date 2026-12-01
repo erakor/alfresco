@@ -118,13 +118,14 @@ enum PomodoroViewTests {
         expect("toggle while idle starts", .toggle, .idle, "Start a \(focus) min focus session", runs: true)
         expect("toggle while running pauses", .toggle, running, "Pause the focus session", runs: true)
         expect("toggle while paused resumes", .toggle, paused, "Resume the short break", runs: true)
-        let waiting = PomodoroState.paused(.shortBreak, remaining: Config.pomodoroShortBreak)
+        let waiting = PomodoroState.ready(.shortBreak)
+        expect("pause on a ready break", .pause, waiting, "Not started yet", runs: false)
+        expect("skip a ready break", .skip, waiting, "Skip the short break", runs: true)
         expect(
             "toggle on a waiting break starts it", .toggle, waiting,
             "Start the \(PomodoroPhase.shortBreak.minutes) min short break", runs: true)
         expect(
-            "resume on a waiting long break starts it", .resume,
-            .paused(.longBreak, remaining: Config.pomodoroLongBreak),
+            "resume on a waiting long break starts it", .resume, .ready(.longBreak),
             "Start the \(PomodoroPhase.longBreak.minutes) min long break", runs: true)
         expect("minutes while idle", .start(minutes: 50), .idle, "Start a 50 min focus session", runs: true)
         expect(
@@ -183,6 +184,12 @@ enum PomodoroViewTests {
                 "running break",
                 { timer, _ in
                     timer.startFocus(); timer.skip(); timer.resume()
+                }
+            ),
+            (
+                "break after focus (ready, or running when breaks start by themselves)",
+                { timer, _ in
+                    timer.startFocus(); timer.skip()
                 }
             ),
             (
@@ -256,7 +263,7 @@ enum PomodoroViewTests {
             "paused is neutral, with the break's cup", paused.tint == .neutral && paused.symbolName == "cup.and.saucer")
         check("what follows a break", paused.detail == "Then focus 2 of \(total)", paused.detail)
         let waiting = PomodoroViewContent(
-            state: .paused(.shortBreak, remaining: Config.pomodoroShortBreak), remaining: Config.pomodoroShortBreak,
+            state: .ready(.shortBreak), remaining: Config.pomodoroShortBreak,
             completedFocusSessions: 1, sessionsToday: 1, startMinutes: 25, endTime: nil)
         check("a waiting break says it's ready", waiting.title == "Ready when you are", waiting.title)
 

@@ -65,10 +65,11 @@ the launcher shows the timer under the input instead of the suggestion list:
   notification come as soon as it wakes, and a break that follows is timed
   from then. If it wakes much later (after the break would already have
   ended, say overnight), there's no alert: a focus session's break waits
-  paused in the menu bar, as after quitting and relaunching.
+  in the menu bar for you to start it, as after quitting and relaunching.
 - The timer is saved in `~/Library/Application Support/Launcher/pomodoro.json`,
   so quitting or rebuilding mid-session keeps the countdown going. A phase
-  that ran out while the app was closed moves on to the next one, paused.
+  that ran out while the app was closed moves on to the next one, which waits
+  for you to start it.
 - The `pomo` keyword is two ordinary workflows in
   [`workflows.json`](../../workflows.json) pointing at
   `alfresco://pomodoro/toggle` and `alfresco://pomodoro/{query}`. Rename the
@@ -82,7 +83,7 @@ In `Sources/App/Config.swift` (rebuild after a change):
 
 - `pomodoroFocus` (25 min), `pomodoroShortBreak` (5 min), `pomodoroLongBreak`
   (15 min), `pomodoroSessionsBeforeLongBreak` (4).
-- `pomodoroAutoStartBreaks` (`false`: a break waits paused in the menu bar
+- `pomodoroAutoStartBreaks` (`false`: a break waits in the menu bar
   until you resume it; `true` starts it as soon as the focus session ends).
 - `pomodoroSound` (`"Glass"`, any name from `/System/Library/Sounds`).
 

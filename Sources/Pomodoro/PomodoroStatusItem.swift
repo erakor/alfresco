@@ -77,10 +77,9 @@ final class PomodoroStatusItem: NSObject, NSMenuDelegate {
             shownPhase = phase
         }
         let state = timer.state
-        if state.isWaitingBreak {
-            // A call to action rather than a frozen clock: the break is
-            // ready and waits for a click.
-            button.title = " Start Break"
+        if case .ready = state {
+            // A call to action rather than a frozen clock.
+            button.title = phase == .focus ? " Start Focus" : " Start Break"
             button.appearsDisabled = false
         } else {
             button.title = " " + PomodoroTimer.format(remaining)
@@ -101,9 +100,11 @@ final class PomodoroStatusItem: NSObject, NSMenuDelegate {
         let primary = Self.primaryAction(state: state, phase: phase)
         primaryItem.title = primary.title
         primaryItem.image = NSImage(systemSymbolName: primary.symbol, accessibilityDescription: nil)
-        nextItem.title =
-            phase == .focus
-            ? "Skip to Break" : state.isWaitingBreak ? "Skip Break, Start Focus" : "Start Focus Now"
+        switch (phase, state) {
+        case (.focus, _): nextItem.title = "Skip to Break"
+        case (_, .ready): nextItem.title = "Skip Break, Start Focus"
+        default: nextItem.title = "Start Focus Now"
+        }
     }
 
     private func showFace() {
@@ -140,10 +141,11 @@ final class PomodoroStatusItem: NSObject, NSMenuDelegate {
         switch phase {
         case .focus:
             let name = "Focus \(min(completedFocusSessions + 1, total)) of \(total)"
+            if case .ready = state { return "\(name) · \(PomodoroTimer.format(remaining)) up next" }
             if let endTime { return "\(name) · ends at \(endTime)" }
             return "\(name) · paused, \(left) left"
         case .shortBreak, .longBreak:
-            if state.isWaitingBreak {
+            if case .ready = state {
                 let done = phase == .longBreak ? "Cycle done" : "Focus \(completedFocusSessions) of \(total) done"
                 return "\(done) · \(phase.minutes) min \(phase.noun) up next"
             }
@@ -159,9 +161,11 @@ final class PomodoroStatusItem: NSObject, NSMenuDelegate {
     /// resume a paused phase or pause a running one.
     static func primaryAction(state: PomodoroState, phase: PomodoroPhase) -> (title: String, symbol: String) {
         let name = phase == .focus ? "Focus" : phase == .longBreak ? "Long Break" : "Break"
-        if state.isWaitingBreak { return ("Start \(phase.minutes) min \(name)", "play.fill") }
-        if state.isPaused { return ("Resume \(name)", "play.fill") }
-        return ("Pause \(name)", "pause.fill")
+        switch state {
+        case .ready: return ("Start \(phase.minutes) min \(name)", "play.fill")
+        case .paused: return ("Resume \(name)", "play.fill")
+        case .running, .idle: return ("Pause \(name)", "pause.fill")
+        }
     }
 
     private func makeStatusItem() -> NSStatusItem {

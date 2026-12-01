@@ -38,17 +38,20 @@ struct PomodoroMenuContent: Equatable {
         progress = phaseLength > 0 ? min(max(1 - remaining / phaseLength, 0), 1) : 0
         let phaseBadge = phase == .focus ? "Focus \(session) of \(total)".uppercased() : phase.name.uppercased()
 
-        if case .running = state {
+        switch state {
+        case .idle:
+            return nil
+        case .running:
             badge = phaseBadge
             tint = PomodoroViewContent.Tint(running: phase)
             let end = endTime ?? ""
             subtitle = phase == .shortBreak ? "Back to focus at \(end)" : "Ends at \(end)"
-        } else if state.isWaitingBreak {
-            // Not dimmed: it's waiting for a click, not stopped.
+        case .ready:
+            // In the phase's color, not dimmed: it's waiting for a click.
             badge = phaseBadge
-            tint = .rest
+            tint = PomodoroViewContent.Tint(running: phase)
             subtitle = "Ready when you are"
-        } else {
+        case .paused:
             badge = "PAUSED"
             tint = .neutral
             switch phase {
@@ -116,11 +119,11 @@ final class PomodoroMenuView: NSView {
         badgeLabel.stringValue = content.badge
         subtitleLabel.stringValue = content.subtitle
         cycleLabel.stringValue = content.cycle
-        layout()
+        arrange()
         needsDisplay = true
     }
 
-    private func layout() {
+    private func arrange() {
         let width = Self.width - Self.inset * 2
         clockLabel.sizeToFit()
         clockLabel.frame.origin = NSPoint(x: Self.inset - 2, y: 8)

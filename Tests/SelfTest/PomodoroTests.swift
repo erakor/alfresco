@@ -130,13 +130,13 @@ enum PomodoroTests {
             "focus, then a running break", .focus, .running(.shortBreak, endsAt: later),
             "Focus session done", "Time for a \(PomodoroPhase.shortBreak.minutes) min break.")
         expect(
-            "focus, then a paused break", .focus, .paused(.shortBreak, remaining: 60),
+            "focus, then a ready break", .focus, .ready(.shortBreak),
             "Focus session done", "Your \(PomodoroPhase.shortBreak.minutes) min break is waiting in the menu bar.")
         expect(
             "focus, then a running long break", .focus, .running(.longBreak, endsAt: later),
             "Focus session done", "Time for a \(PomodoroPhase.longBreak.minutes) min long break.")
         expect(
-            "focus, then a paused long break", .focus, .paused(.longBreak, remaining: 60),
+            "focus, then a ready long break", .focus, .ready(.longBreak),
             "Focus session done", "Your \(PomodoroPhase.longBreak.minutes) min long break is waiting in the menu bar.")
         expect("short break", .shortBreak, .idle, "Break over", "Ready for the next focus session.")
         expect("long break", .longBreak, .idle, "Long break over", "Cycle complete. Start a new one when you're ready.")
@@ -211,7 +211,7 @@ enum PomodoroTests {
                 "menu is \(item.menuTitles)")
         } else {
             let minutes = PomodoroPhase.shortBreak.minutes
-            check("status item: the break waits", timer.state.isWaitingBreak, "state is \(timer.state)")
+            check("status item: the break waits", timer.state == .ready(.shortBreak), "state is \(timer.state)")
             check(
                 "status item: a waiting break says Start Break", item.buttonTitle == " Start Break",
                 "got \(item.buttonTitle ?? "nil")")
@@ -290,7 +290,7 @@ enum PomodoroTests {
             "10:00 | PAUSED | neutral | 60% | Focus 2 of \(total), then a \(short.minutes) min short break | \(one)")
         expect(
             "a waiting break is green, empty and ready",
-            face(.paused(short, remaining: short.duration), short.duration, short.duration),
+            face(.ready(short), short.duration, short.duration),
             "\(PomodoroTimer.format(short.duration)) | SHORT BREAK | rest | 0% | Ready when you are | \(one)")
         expect(
             "a running break says when focus is back", face(.running(short, endsAt: later), 150, 300),
@@ -342,7 +342,7 @@ enum PomodoroTests {
         let breakState: PomodoroState =
             Config.pomodoroAutoStartBreaks
             ? .running(.shortBreak, endsAt: clock.date.addingTimeInterval(Config.pomodoroShortBreak))
-            : .paused(.shortBreak, remaining: Config.pomodoroShortBreak)
+            : .ready(.shortBreak)
         check("phase end: focus leads to a short break", timer.state == breakState, "state is \(timer.state)")
         check(
             "phase end: focus plays the sound once", recorder.sounds == [Config.pomodoroSound],
@@ -492,8 +492,7 @@ enum PomodoroTests {
             "late wake: the focus session ends quietly", recorder.sounds.isEmpty && recorder.notifications.isEmpty,
             "sounds \(recorder.sounds)")
         check(
-            "late wake: the break waits paused",
-            timer.state == .paused(.shortBreak, remaining: Config.pomodoroShortBreak),
+            "late wake: the break waits ready", timer.state == .ready(.shortBreak),
             "state is \(timer.state)")
         check(
             "late wake: the focus session still counts", timer.completedFocusSessions == 1,
@@ -540,13 +539,13 @@ enum PomodoroTests {
             #"{"phase":"focus","endsAt":"\#(iso.string(from: future))","completedFocusSessions":2}"#,
             .running(.focus, endsAt: future), count: 2)
         expect(
-            "running, ended while quit: the break waits paused",
+            "running, ended while quit: the break waits ready",
             #"{"phase":"focus","endsAt":"\#(iso.string(from: past))","completedFocusSessions":1}"#,
-            .paused(.shortBreak, remaining: Config.pomodoroShortBreak), count: 2)
+            .ready(.shortBreak), count: 2)
         expect(
             "running, ended while quit: the long break when due",
             #"{"phase":"focus","endsAt":"\#(iso.string(from: past))","completedFocusSessions":\#(longBreakAfter)}"#,
-            .paused(.longBreak, remaining: Config.pomodoroLongBreak))
+            .ready(.longBreak))
         expect(
             "running break, ended while quit: idle",
             #"{"phase":"shortBreak","endsAt":"\#(iso.string(from: past))","completedFocusSessions":1}"#,
@@ -555,6 +554,19 @@ enum PomodoroTests {
             "paused",
             #"{"phase":"shortBreak","remaining":120,"completedFocusSessions":1}"#,
             .paused(.shortBreak, remaining: 120), count: 1)
+        expect(
+            "ready: neither an end nor time left",
+            #"{"phase":"shortBreak","completedFocusSessions":1,"phaseLength":300}"#,
+            .ready(.shortBreak), count: 1)
+        let fullBreak = Int(Config.pomodoroShortBreak)
+        expect(
+            "an older build's waiting break, paused at its full length, reads as ready",
+            #"{"phase":"shortBreak","remaining":\#(fullBreak),"completedFocusSessions":1}"#,
+            .ready(.shortBreak), count: 1)
+        expect(
+            "a break paused at its full length with a saved length stays paused",
+            #"{"phase":"shortBreak","remaining":\#(fullBreak),"completedFocusSessions":1,"phaseLength":\#(fullBreak)}"#,
+            .paused(.shortBreak, remaining: Config.pomodoroShortBreak), count: 1)
         expect(
             "end too far ahead: idle",
             #"{"phase":"focus","endsAt":"\#(iso.string(from: farFuture))","completedFocusSessions":0}"#,
@@ -595,6 +607,13 @@ enum PomodoroTests {
         check(
             "restore: a paused session survives a relaunch", second.state == paused,
             "saved \(paused), read \(second.state)")
+        first.skip()
+        let ready = first.state
+        let third = makeTimer(clock, file: file)
+        check(
+            "restore: the phase after it survives a relaunch, ready or running", third.state == ready,
+            "saved \(ready), read \(third.state)")
+        third.stop()
         check("restore: plays no alert", recorder.sounds.isEmpty && recorder.notifications.isEmpty)
         first.stop()
         second.stop()
