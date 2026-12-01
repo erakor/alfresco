@@ -160,13 +160,13 @@ final class PomodoroStatusItem: NSObject, NSMenuDelegate {
         }
     }
 
-    /// The first menu item, the one thing to do now: start a waiting break,
-    /// resume a paused phase or pause a running one.
+    /// The first menu item, the one thing to do now: start a waiting or
+    /// paused break, resume a paused focus session or pause a running phase.
     static func primaryAction(state: PomodoroState, phase: PomodoroPhase) -> (title: String, symbol: String) {
         let name = phase == .focus ? "Focus" : phase == .longBreak ? "Long Break" : "Break"
         switch state {
         case .ready: return ("Start \(phase.minutes) min \(name)", "play.fill")
-        case .paused: return ("Resume \(name)", "play.fill")
+        case .paused: return (phase.isBreak ? "Start \(name)" : "Resume \(name)", "play.fill")
         case .running, .idle: return ("Pause \(name)", "pause.fill")
         }
     }

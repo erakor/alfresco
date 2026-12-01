@@ -117,7 +117,10 @@ enum PomodoroViewTests {
         }
         expect("toggle while idle starts", .toggle, .idle, "Start a \(focus) min focus session", runs: true)
         expect("toggle while running pauses", .toggle, running, "Pause the focus session", runs: true)
-        expect("toggle while paused resumes", .toggle, paused, "Resume the short break", runs: true)
+        expect("toggle while a break is paused starts it", .toggle, paused, "Start the short break", runs: true)
+        expect(
+            "resume while focus is paused resumes it", .resume, .paused(.focus, remaining: 60),
+            "Resume the focus session", runs: true)
         let waiting = PomodoroState.ready(.shortBreak)
         expect("pause on a ready break", .pause, waiting, "Not started yet", runs: false)
         expect("skip a ready break", .skip, waiting, "Skip the short break", runs: true)
