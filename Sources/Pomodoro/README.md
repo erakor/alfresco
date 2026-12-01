@@ -61,6 +61,10 @@ the launcher shows the timer under the input instead of the suggestion list:
   `build/Launcher.app`, a macOS notification is shown too. macOS asks once
   for permission the first time you start a session. The plain `./Launcher`
   binary only plays the sound, since notifications need an app bundle.
+- When a focus session ends and its break waits, the notification has a
+  **Start Break** button (under the banner's Options, or on hover). It
+  starts the break only if it is still waiting; once you've started,
+  skipped or stopped it from the menu, the button does nothing.
 - If the Mac sleeps through the end of a session or break, the sound and
   notification come as soon as it wakes, and a break that follows is timed
   from then. If it wakes much later (after the break would already have
