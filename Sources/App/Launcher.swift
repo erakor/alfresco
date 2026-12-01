@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let pomodoro = PomodoroTimer()
         let pomodoroStatusItem = PomodoroStatusItem(timer: pomodoro)
         pomodoro.connect(to: pomodoroStatusItem)
+        PomodoroAlert.registerActions { [weak pomodoro] in
+            if let pomodoro { PomodoroAlert.startReadyBreak(on: pomodoro) }
+        }
         self.pomodoro = pomodoro
         self.pomodoroStatusItem = pomodoroStatusItem
 

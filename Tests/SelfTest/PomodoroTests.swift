@@ -26,14 +26,14 @@ final class TestClock {
 @MainActor
 private final class AlertRecorder: PomodoroAlertSink {
     var sounds: [String] = []
-    var notifications: [(title: String, body: String)] = []
+    var notifications: [(title: String, body: String, startBreak: Bool)] = []
 
     func playSound(named name: String) {
         sounds.append(name)
     }
 
-    func notify(title: String, body: String) {
-        notifications.append((title: title, body: body))
+    func notify(title: String, body: String, startBreak: Bool) {
+        notifications.append((title: title, body: body, startBreak: startBreak))
     }
 
     func reset() {
@@ -53,6 +53,7 @@ enum PomodoroTests {
         alertResources()
         messages()
         statusItemFollowsTimer()
+        startBreakButton()
         menuFace()
         naturalPhaseEnds()
         pauseAfterTheEnd()
@@ -113,6 +114,11 @@ enum PomodoroTests {
             // bundle isn't set up for notifications.
             _ = UNUserNotificationCenter.current()
             check("alert: UNUserNotificationCenter is reachable inside the bundle", true)
+            // The delegate and the Start Break category, as at launch.
+            PomodoroAlert.registerActions {}
+            check(
+                "alert: the notification center keeps the pomodoro delegate",
+                UNUserNotificationCenter.current().delegate != nil)
         } else {
             check("alert: notifications are off in a plain binary", Bundle.main.bundleIdentifier == nil)
         }
@@ -255,6 +261,51 @@ enum PomodoroTests {
         check(
             "alert: stopping plays no sound and posts nothing",
             recorder.sounds.isEmpty && recorder.notifications.isEmpty)
+    }
+
+    // MARK: Start Break in the notification
+
+    private static func startBreakButton() {
+        recorder.reset()
+        let clock = TestClock()
+        let timer = makeTimer(clock)
+        let item = PomodoroStatusItem(timer: timer)
+        timer.connect(to: item)
+
+        timer.startFocus()
+        clock.advance(Config.pomodoroFocus + 1)
+        timer.tickForSelfTest()
+        if let note = recorder.notifications.last {
+            check(
+                "Start Break: offered when the break waits, not when it starts by itself",
+                note.startBreak == !Config.pomodoroAutoStartBreaks, "startBreak \(note.startBreak)")
+        }
+        if case .ready = timer.state {
+            check("Start Break: starts a waiting break", PomodoroAlert.startReadyBreak(on: timer))
+            check(
+                "Start Break: the break runs its whole length",
+                timer.state == .running(.shortBreak, endsAt: clock.date.addingTimeInterval(Config.pomodoroShortBreak)),
+                "state is \(timer.state)")
+        }
+        let running = timer.state
+        check(
+            "Start Break: a second click does nothing",
+            !PomodoroAlert.startReadyBreak(on: timer) && timer.state == running, "state is \(timer.state)")
+        timer.pause()
+        let paused = timer.state
+        check(
+            "Start Break: doesn't resume a break paused since",
+            !PomodoroAlert.startReadyBreak(on: timer) && timer.state == paused, "state is \(timer.state)")
+
+        clock.advance(Config.pomodoroShortBreak * 2)
+        timer.resume()
+        clock.advance(Config.pomodoroShortBreak + 1)
+        timer.tickForSelfTest()
+        if let note = recorder.notifications.last {
+            check("Start Break: not offered when a break ends", !note.startBreak, note.title)
+        }
+        timer.stop()
+        check("Start Break: the menu bar item goes with the timer", !item.isShown)
     }
 
     // MARK: Timer face
