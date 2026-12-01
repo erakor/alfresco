@@ -558,6 +558,13 @@ enum PomodoroTests {
             "ready: neither an end nor time left",
             #"{"phase":"shortBreak","completedFocusSessions":1,"phaseLength":300}"#,
             .ready(.shortBreak), count: 1)
+        for saved in [0, 1, 99999] {
+            let timer = restored(#"{"phase":"shortBreak","completedFocusSessions":1,"phaseLength":\#(saved)}"#)
+            check(
+                "restore: a ready break takes Config's length, not a saved \(saved)",
+                timer.phaseLength == Config.pomodoroShortBreak, "\(timer.phaseLength)")
+            timer.stop()
+        }
         let fullBreak = Int(Config.pomodoroShortBreak)
         expect(
             "an older build's waiting break, paused at its full length, reads as ready",

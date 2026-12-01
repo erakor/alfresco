@@ -155,7 +155,9 @@ final class PomodoroMenuView: NSView {
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
         }
         let radius = Self.barHeight / 2
-        fill(badgeRect, radius: 4, color)
+        // A solid grey for "PAUSED": the neutral tint is translucent, too
+        // pale under white text in dark mode.
+        fill(badgeRect, radius: 4, shown.tint == .neutral ? .systemGray : color)
         fill(barRect, radius: radius, .separatorColor)
         var bar = barRect
         bar.size.width = (barRect.width * shown.progress).rounded()

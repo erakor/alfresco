@@ -34,6 +34,8 @@ final class PomodoroStatusItem: NSObject, NSMenuDelegate {
     private struct ShownKey: Equatable {
         var state: PomodoroState
         var completedFocusSessions: Int
+        /// As shown, so a time zone change rebuilds the headline.
+        var endTime: String?
     }
 
     #if SELFTEST
@@ -89,12 +91,13 @@ final class PomodoroStatusItem: NSObject, NSMenuDelegate {
 
         // A running phase's state holds its end date, so this is once per
         // change, not per tick.
-        let key = ShownKey(state: state, completedFocusSessions: timer.completedFocusSessions)
+        let key = ShownKey(
+            state: state, completedFocusSessions: timer.completedFocusSessions, endTime: state.endTimeText)
         guard key != shownKey else { return }
         shownKey = key
         let headline = Self.headline(
             state: state, remaining: remaining, completedFocusSessions: key.completedFocusSessions,
-            endTime: state.endTimeText)
+            endTime: key.endTime)
         button.toolTip = headline
         statusLine.title = headline
         let primary = Self.primaryAction(state: state, phase: phase)

@@ -419,13 +419,15 @@ final class PomodoroTimer: NSObject {
             // its full length, and no phase length.
             if stored.phaseLength == nil, phase.isBreak, remaining >= phase.duration {
                 state = .ready(phase)
+                phaseLength = phase.duration
             } else {
                 state = .paused(phase, remaining: remaining)
+                phaseLength = Self.restoredLength(stored.phaseLength, phase: phase, left: remaining, longest: longest)
             }
-            phaseLength = Self.restoredLength(stored.phaseLength, phase: phase, left: remaining, longest: longest)
         case (let phase?, nil, nil):
+            // Not started, so it takes the phase's length as Config says now.
             state = .ready(phase)
-            phaseLength = Self.restoredLength(stored.phaseLength, phase: phase, left: 0, longest: longest)
+            phaseLength = phase.duration
         default:
             state = .idle
         }
