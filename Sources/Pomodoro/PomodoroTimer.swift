@@ -42,14 +42,19 @@ enum PomodoroState: Equatable, Sendable {
     case idle
     case running(PomodoroPhase, endsAt: Date)
     case paused(PomodoroPhase, remaining: TimeInterval)
+    /// A phase that hasn't started, waiting for a click: the break after a
+    /// focus session (Config.pomodoroAutoStartBreaks off), or one that came
+    /// up while the Mac slept or the app was closed.
+    case ready(PomodoroPhase)
 
     var phase: PomodoroPhase? {
         switch self {
         case .idle: return nil
-        case .running(let phase, _), .paused(let phase, _): return phase
+        case .running(let phase, _), .paused(let phase, _), .ready(let phase): return phase
         }
     }
 
+    /// Paused part way through; a phase that hasn't started is `.ready`.
     var isPaused: Bool {
         if case .paused = self { return true }
         return false
@@ -65,6 +70,10 @@ final class PomodoroTimer: NSObject {
     /// many did on that day (focusSessionsToday).
     private var lastFocusEnd: Date?
     private var focusSessionsOnLastDay = 0
+    /// The current phase's whole length (a focus session's can be typed),
+    /// for the menu's progress bar and the time a ready phase will run.
+    /// Not read while idle.
+    private(set) var phaseLength: TimeInterval = 0
 
     /// Called after every change, and every second while running: the menu
     /// bar item and the launcher's pomodoro view, in the order added.
@@ -125,6 +134,7 @@ final class PomodoroTimer: NSObject {
     func startFocus(minutes: Int? = nil) {
         completedFocusSessions = Self.cycleCountAtStart(completedFocusSessions)
         let duration = minutes.map { TimeInterval($0) * 60 } ?? PomodoroPhase.focus.duration
+        phaseLength = duration
         transition(to: .running(.focus, endsAt: now().addingTimeInterval(duration)))
     }
 
@@ -161,7 +171,7 @@ final class PomodoroTimer: NSObject {
         switch state {
         case .idle: startFocus()
         case .running: pause()
-        case .paused: resume()
+        case .paused, .ready: resume()
         }
     }
 
@@ -179,9 +189,12 @@ final class PomodoroTimer: NSObject {
         return true
     }
 
+    /// Runs a paused phase again, or starts a ready one.
     @discardableResult
     func resume() -> Bool {
-        guard case .paused(let phase, let remaining) = state else { return false }
+        guard let phase = state.phase, let remaining = remaining(), state.isPaused || state == .ready(phase) else {
+            return false
+        }
         transition(to: .running(phase, endsAt: now().addingTimeInterval(remaining)))
         return true
     }
@@ -220,22 +233,8 @@ final class PomodoroTimer: NSObject {
         case .idle: return nil
         case .running(_, let endsAt): return max(0, endsAt.timeIntervalSince(now()))
         case .paused(_, let remaining): return remaining
+        case .ready: return phaseLength
         }
-    }
-
-    /// e.g. "Focus 2 of 4, 18:42 left" or "Short break, paused, 3:10 left".
-    var summary: String {
-        guard let phase = state.phase, let remaining = remaining() else { return "Pomodoro" }
-        let total = Config.pomodoroSessionsBeforeLongBreak
-        var parts: [String]
-        switch phase {
-        case .focus: parts = ["Focus \(min(completedFocusSessions + 1, total)) of \(total)"]
-        case .shortBreak: parts = ["Short break, \(completedFocusSessions) of \(total) done"]
-        case .longBreak: parts = ["Long break"]
-        }
-        if state.isPaused { parts.append("paused") }
-        parts.append("\(Self.format(remaining)) left")
-        return parts.joined(separator: ", ")
     }
 
     /// m:ss, rounded up so the last second reads 0:01 rather than 0:00.
@@ -247,7 +246,7 @@ final class PomodoroTimer: NSObject {
     // MARK: Phases
 
     /// Moves on from `phase`: a focus session leads to a break (started
-    /// right away when `autoStart` is on, otherwise waiting paused), a break
+    /// right away when `autoStart` is on, otherwise ready), a break
     /// back to idle. `ranOutAt` is the phase's end date when it ran its full
     /// length, nil when it was skipped.
     private func finish(
@@ -262,10 +261,11 @@ final class PomodoroTimer: NSObject {
             }
             let next: PomodoroPhase =
                 completedFocusSessions >= Config.pomodoroSessionsBeforeLongBreak ? .longBreak : .shortBreak
+            phaseLength = next.duration
             transition(
                 to: autoStart
                     ? .running(next, endsAt: now().addingTimeInterval(next.duration))
-                    : .paused(next, remaining: next.duration))
+                    : .ready(next))
         case .shortBreak:
             transition(to: .idle)
         case .longBreak:
@@ -325,7 +325,7 @@ final class PomodoroTimer: NSObject {
 
     /// A phase that ran out during sleep ends right away, with its alert. If
     /// it ran out long ago (more than `lateWakeLimit`), it ends quietly and
-    /// the next phase waits paused, as after a relaunch: an hours-old alert,
+    /// the next phase waits ready, as after a relaunch: an hours-old alert,
     /// or a break started unseen, helps no one. The ticker is restarted so
     /// its ticks line up with the countdown again.
     @objc private func systemDidWake() {
@@ -363,11 +363,13 @@ final class PomodoroTimer: NSObject {
     private func save() {
         var stored = StoredPomodoro(
             phase: state.phase, completedFocusSessions: completedFocusSessions,
-            lastFocusEnd: lastFocusEnd, focusSessionsOnLastDay: focusSessionsOnLastDay)
+            lastFocusEnd: lastFocusEnd, focusSessionsOnLastDay: focusSessionsOnLastDay,
+            phaseLength: phaseLength)
         switch state {
         case .idle: break
         case .running(_, let endsAt): stored.endsAt = endsAt
         case .paused(_, let remaining): stored.remaining = remaining
+        case .ready: break  // a phase with neither
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -381,7 +383,7 @@ final class PomodoroTimer: NSObject {
     }
 
     /// Picks up where the last run left off. A phase that ran out while the
-    /// app wasn't running moves on quietly, and the next one waits paused
+    /// app wasn't running moves on quietly, and the next one waits ready
     /// rather than starting unseen.
     private func restore() {
         guard let data = try? Data(contentsOf: fileURL) else { return }
@@ -408,15 +410,36 @@ final class PomodoroTimer: NSObject {
                 break
             }
             state = .running(phase, endsAt: endsAt)
+            phaseLength = Self.restoredLength(stored.phaseLength, phase: phase, left: left, longest: longest)
             if left <= 0 {
                 finish(phase, alert: false, autoStart: false, ranOutAt: endsAt)
             }
         case (let phase?, nil, let remaining?) where remaining > 0 && remaining <= longest:
-            state = .paused(phase, remaining: remaining)
+            // Builds before `.ready` saved a waiting break as one paused at
+            // its full length, and no phase length.
+            if stored.phaseLength == nil, phase.isBreak, remaining >= phase.duration {
+                state = .ready(phase)
+                phaseLength = phase.duration
+            } else {
+                state = .paused(phase, remaining: remaining)
+                phaseLength = Self.restoredLength(stored.phaseLength, phase: phase, left: remaining, longest: longest)
+            }
+        case (let phase?, nil, nil):
+            // Not started, so it takes the phase's length as Config says now.
+            state = .ready(phase)
+            phaseLength = phase.duration
         default:
             state = .idle
         }
         updateTicker()
+    }
+
+    /// The saved length (absent in older files: the phase's Config one),
+    /// never less than the time left nor more than any phase can last.
+    private static func restoredLength(
+        _ saved: TimeInterval?, phase: PomodoroPhase, left: TimeInterval, longest: TimeInterval
+    ) -> TimeInterval {
+        min(max(saved ?? phase.duration, left), longest)
     }
 }
 
@@ -432,9 +455,10 @@ extension PomodoroTimer {
     }
 }
 
-/// pomodoro.json: the phase with its end date (running) or time left
-/// (paused), the cycle count, and the day's finished focus sessions (absent
-/// from files older builds wrote, which then read as none today).
+/// pomodoro.json: the phase with its end date (running), its time left
+/// (paused) or neither (ready), the cycle count, the day's finished focus sessions (absent
+/// from files older builds wrote, which then read as none today) and the
+/// phase's whole length.
 private struct StoredPomodoro: Codable {
     var phase: PomodoroPhase?
     var endsAt: Date?
@@ -442,4 +466,6 @@ private struct StoredPomodoro: Codable {
     var completedFocusSessions: Int
     var lastFocusEnd: Date?
     var focusSessionsOnLastDay: Int?
+    /// Absent in files older builds wrote.
+    var phaseLength: TimeInterval?
 }

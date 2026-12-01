@@ -347,9 +347,9 @@ enum Config {
     static let pomodoroLongBreak: TimeInterval = 15 * 60
     /// A long break instead of a short one after this many focus sessions.
     static let pomodoroSessionsBeforeLongBreak = 4
-    /// When off, a finished focus session leaves its break paused in the
-    /// menu bar until you resume it.
-    static let pomodoroAutoStartBreaks = true
+    /// When off, a finished focus session leaves its break waiting in the
+    /// menu bar until you start it.
+    static let pomodoroAutoStartBreaks = false
     /// A sound from /System/Library/Sounds, played when a phase runs out.
     static let pomodoroSound = "Glass"
 

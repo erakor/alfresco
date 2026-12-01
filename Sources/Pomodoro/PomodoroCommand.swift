@@ -77,23 +77,28 @@ extension PomodoroCommand {
             return Preview(text: "Pause the \(phase.noun)", runs: true)
         case (.toggle, .paused(let phase, _)), (.resume, .paused(let phase, _)):
             return Preview(text: "Resume the \(phase.noun)", runs: true)
-        case (.start, .running(let phase, _)), (.start, .paused(let phase, _)):
+        case (.toggle, .ready(let phase)), (.resume, .ready(let phase)):
+            return Preview(text: "Start the \(phase.minutes) min \(phase.noun)", runs: true)
+        case (.start, .running(let phase, _)), (.start, .paused(let phase, _)), (.start, .ready(let phase)):
             return Preview(
                 text: "Replace the \(phase.noun) with a \(command.startMinutes) min focus session", runs: true)
         case (.pause, .idle): return Preview(text: "Nothing to pause", runs: false)
         case (.pause, .paused): return Preview(text: "Already paused", runs: false)
+        case (.pause, .ready): return Preview(text: "Not started yet", runs: false)
         case (.resume, .idle): return Preview(text: "Nothing to resume", runs: false)
         case (.resume, .running): return Preview(text: "Already running", runs: false)
         case (.skip, .idle): return Preview(text: "Nothing to skip", runs: false)
-        case (.skip, .running(.focus, _)), (.skip, .paused(.focus, _)):
+        case (.skip, .running(.focus, _)), (.skip, .paused(.focus, _)), (.skip, .ready(.focus)):
             return Preview(text: "Skip to the break", runs: true)
         case (.skip, .running(let phase, _)), (.skip, .paused(let phase, _)):
             return Preview(text: "End the \(phase.noun)", runs: true)
+        case (.skip, .ready(let phase)):
+            return Preview(text: "Skip the \(phase.noun)", runs: true)
         case (.stop, .idle):
             return completedFocusSessions > 0
                 ? Preview(text: "Reset the cycle", runs: true)
                 : Preview(text: "Nothing to stop", runs: false)
-        case (.stop, .running(let phase, _)), (.stop, .paused(let phase, _)):
+        case (.stop, .running(let phase, _)), (.stop, .paused(let phase, _)), (.stop, .ready(let phase)):
             return Preview(text: "Stop the \(phase.noun) and reset the cycle", runs: true)
         }
     }

@@ -23,7 +23,7 @@ struct PomodoroViewContent: Equatable {
     var clock: String
     /// "FOCUS 2 OF 4", "SHORT BREAK", "LONG BREAK".
     var tag: String
-    /// "Ends at 14:32", "Paused", "Not started".
+    /// "Ends at 14:32", "Paused", "Ready when you are" (`.ready`), "Not started".
     var title: String
     /// "Then a 5 min break", "Then focus 3 of 4", "Cycle complete, then a new one".
     var detail: String
@@ -66,20 +66,48 @@ struct PomodoroViewContent: Equatable {
             tint = .neutral
             title = "Not started"
         case .running(let phase, _):
-            tint = phase.isBreak ? .rest : .focus
+            tint = Tint(running: phase)
             title = endTime.map { "Ends at \($0)" } ?? ""
         case .paused:
             tint = .neutral
             title = "Paused"
+        case .ready:
+            tint = .neutral
+            title = "Ready when you are"
         }
 
-        cycle = String(repeating: "●", count: done) + String(repeating: "○", count: total - done)
+        cycle = Self.cycleDots(done: done)
         cycleToolTip = "\(done) of \(total) focus sessions before the long break"
         switch sessionsToday {
         case ...0: today = "No focus session finished today"
         case 1: today = "1 focus session today"
         default: today = "\(sessionsToday) focus sessions today"
         }
+    }
+}
+
+extension PomodoroViewContent {
+    /// "●●○○": `done` focus sessions of the cycle, the rest to go.
+    static func cycleDots(done: Int) -> String {
+        let total = Config.pomodoroSessionsBeforeLongBreak
+        let done = min(max(0, done), total)
+        return String(repeating: "●", count: done) + String(repeating: "○", count: total - done)
+    }
+}
+
+extension PomodoroViewContent.Tint {
+    /// A running phase's color: red for focus, green for a break.
+    init(running phase: PomodoroPhase) {
+        self = phase.isBreak ? .rest : .focus
+    }
+}
+
+extension PomodoroState {
+    /// A running phase's end as the card and the menu show it ("14:32");
+    /// nil otherwise.
+    @MainActor var endTimeText: String? {
+        guard case .running(_, let endsAt) = self else { return nil }
+        return PomodoroView.endTimeFormatter.string(from: endsAt)
     }
 }
 
@@ -100,7 +128,8 @@ final class PomodoroView: NSView {
     private let todayLabel = NSTextField.areaLabel(size: 12, color: .secondaryLabelColor)
     private var shown: PomodoroViewContent?
 
-    private static let endTimeFormatter: DateFormatter = {
+    /// The end time as the launcher's card and the menu show it.
+    static let endTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .none
         formatter.timeStyle = .short
@@ -121,12 +150,10 @@ final class PomodoroView: NSView {
     /// Shows the timer as it is now. `startMinutes` is the length Enter
     /// would start while idle.
     func show(_ timer: PomodoroTimer, startMinutes: Int) {
-        var endTime: String?
-        if case .running(_, let endsAt) = timer.state { endTime = Self.endTimeFormatter.string(from: endsAt) }
         let content = PomodoroViewContent(
             state: timer.state, remaining: timer.remaining(),
             completedFocusSessions: timer.completedFocusSessions, sessionsToday: timer.focusSessionsToday,
-            startMinutes: startMinutes, endTime: endTime
+            startMinutes: startMinutes, endTime: timer.state.endTimeText
         )
         guard content != shown else { return }
         if content.symbolName != shown?.symbolName {
@@ -150,12 +177,7 @@ final class PomodoroView: NSView {
     /// The card's color: red for focus, green for a break, neutral while
     /// idle or paused, when the clock is dimmed too.
     private func applyTint(_ tint: PomodoroViewContent.Tint) {
-        let color: NSColor
-        switch tint {
-        case .neutral: color = .secondaryLabelColor
-        case .focus: color = .systemRed
-        case .rest: color = .systemGreen
-        }
+        let color = tint.color
         let muted = tint == .neutral
         card.layer?.backgroundColor = color.withAlphaComponent(muted ? 0.1 : 0.16).cgColor
         icon.contentTintColor = color

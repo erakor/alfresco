@@ -281,7 +281,7 @@ enum TransitTests {
         check("menu bar: without a service, no trains", view.boardForSelfTest == nil)
         check("menu bar: no alerts section before an answer", view.alertsTitleForSelfTest == nil)
         check("menu bar: a short board while there is only a status", view.frame.height < TransitView.height)
-        render(view, as: "transit-menu-setup")
+        SelfTest.render(view, as: "transit-menu-setup")
 
         provider.setSnapshotForSelfTest(sampleBoard())
         provider.setAlertsForSelfTest(
@@ -310,7 +310,7 @@ enum TransitTests {
             "menu bar: the tool tip names it",
             item.toolTipForSelfTest?.hasPrefix("Next trains · 1 service alert, 1 planned change\n") == true,
             item.toolTipForSelfTest ?? "nil")
-        render(view, as: "transit-menu")
+        SelfTest.render(view, as: "transit-menu")
 
         provider.setAlertsForSelfTest(TransitAlerts(alerts: [alert("3", planned: true)], fetchedAt: Date()))
         item.providerDidUpdateForSelfTest()
@@ -399,28 +399,6 @@ enum TransitTests {
     /// Writes the launcher panel as it is now to <name>-light.png and
     /// <name>-dark.png in SELFTEST_RENDER_DIR, when it is set (CI uploads them).
     private static func render(_ controller: LauncherController, as name: String) {
-        render(as: name) { controller.renderForSelfTest(appearance: $0) }
-    }
-
-    /// The same for a view (the menu bar item's menu).
-    private static func render(_ view: NSView, as name: String) {
-        render(as: name) { view.renderForSelfTest(appearance: $0) }
-    }
-
-    private static func render(as name: String, png: (NSAppearance.Name) -> Data?) {
-        guard let folder = ProcessInfo.processInfo.environment["SELFTEST_RENDER_DIR"], !folder.isEmpty else { return }
-        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let file = URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(suffix).png")
-            guard let data = png(appearance) else {
-                check("\(name) renders in \(suffix) mode", false)
-                continue
-            }
-            do {
-                try data.write(to: file)
-                check("\(name) renders in \(suffix) mode", true)
-            } catch {
-                check("\(name) renders in \(suffix) mode", false, error.localizedDescription)
-            }
-        }
+        SelfTest.render(as: name) { controller.renderForSelfTest(appearance: $0) }
     }
 }

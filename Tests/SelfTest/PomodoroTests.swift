@@ -53,6 +53,7 @@ enum PomodoroTests {
         alertResources()
         messages()
         statusItemFollowsTimer()
+        menuFace()
         naturalPhaseEnds()
         pauseAfterTheEnd()
         wakeFromSleep()
@@ -129,13 +130,13 @@ enum PomodoroTests {
             "focus, then a running break", .focus, .running(.shortBreak, endsAt: later),
             "Focus session done", "Time for a \(PomodoroPhase.shortBreak.minutes) min break.")
         expect(
-            "focus, then a paused break", .focus, .paused(.shortBreak, remaining: 60),
+            "focus, then a ready break", .focus, .ready(.shortBreak),
             "Focus session done", "Your \(PomodoroPhase.shortBreak.minutes) min break is waiting in the menu bar.")
         expect(
             "focus, then a running long break", .focus, .running(.longBreak, endsAt: later),
             "Focus session done", "Time for a \(PomodoroPhase.longBreak.minutes) min long break.")
         expect(
-            "focus, then a paused long break", .focus, .paused(.longBreak, remaining: 60),
+            "focus, then a ready long break", .focus, .ready(.longBreak),
             "Focus session done", "Your \(PomodoroPhase.longBreak.minutes) min long break is waiting in the menu bar.")
         expect("short break", .shortBreak, .idle, "Break over", "Ready for the next focus session.")
         expect("long break", .longBreak, .idle, "Long break over", "Cycle complete. Start a new one when you're ready.")
@@ -166,23 +167,31 @@ enum PomodoroTests {
             "status item: title counts down", item.buttonTitle == title(Config.pomodoroFocus - 10),
             "got \(item.buttonTitle ?? "nil")")
         check(
-            "status item: menu offers Pause, Skip to Break and Stop",
-            ["Pause", "Skip to Break", "Stop"].allSatisfy { item.menuTitles.contains($0) }, "menu is \(item.menuTitles)"
-        )
+            "status item: menu offers Pause Focus, Skip to Break and Stop Pomodoro",
+            ["Pause Focus", "Skip to Break", "Stop Pomodoro"].allSatisfy { item.menuTitles.contains($0) },
+            "menu is \(item.menuTitles)")
+        check(
+            "status item: the first action is Pause Focus", item.menuTitles.dropFirst(2).first == "Pause Focus",
+            "menu is \(item.menuTitles)")
+        check(
+            "status item: status line says when focus ends",
+            item.menuTitles.first?.hasPrefix("Focus 1 of \(Config.pomodoroSessionsBeforeLongBreak) · ends at ") == true,
+            "got \(item.menuTitles.first ?? "nil")")
         check("status item: not dimmed while running", !item.appearsDisabled)
 
-        perform(item, "Pause")
-        check("status item: Pause pauses the timer", timer.state.isPaused, "state is \(timer.state)")
+        perform(item, "Pause Focus")
+        check("status item: Pause Focus pauses the timer", timer.state.isPaused, "state is \(timer.state)")
         check(
-            "status item: paused menu offers Resume", item.menuTitles.contains("Resume"), "menu is \(item.menuTitles)")
+            "status item: paused menu offers Resume Focus", item.menuTitles.contains("Resume Focus"),
+            "menu is \(item.menuTitles)")
         check("status item: dimmed while paused", item.appearsDisabled)
         check(
             "status item: status line says paused", item.menuTitles.first?.contains("paused") == true,
             "got \(item.menuTitles.first ?? "nil")")
 
-        perform(item, "Resume")
+        perform(item, "Resume Focus")
         check(
-            "status item: Resume runs the timer again",
+            "status item: Resume Focus runs the timer again",
             timer.state
                 == .running(
                     .focus, endsAt: clock.date.addingTimeInterval(Config.pomodoroFocus - 10)), "state is \(timer.state)"
@@ -195,19 +204,127 @@ enum PomodoroTests {
         check(
             "status item: a break shows the cup symbol", item.symbolName == "cup.and.saucer",
             "got \(item.symbolName ?? "nil")")
+        if Config.pomodoroAutoStartBreaks {
+            check(
+                "status item: a running break offers Pause Break and Start Focus Now",
+                item.menuTitles.contains("Pause Break") && item.menuTitles.contains("Start Focus Now"),
+                "menu is \(item.menuTitles)")
+        } else {
+            let minutes = PomodoroPhase.shortBreak.minutes
+            check("status item: the break waits", timer.state == .ready(.shortBreak), "state is \(timer.state)")
+            check(
+                "status item: a waiting break says Start Break", item.buttonTitle == " Start Break",
+                "got \(item.buttonTitle ?? "nil")")
+            check("status item: a waiting break isn't dimmed", !item.appearsDisabled)
+            check(
+                "status item: a waiting break's status line says what's next",
+                item.menuTitles.first
+                    == "Focus 1 of \(Config.pomodoroSessionsBeforeLongBreak) done · \(minutes) min short break up next",
+                "got \(item.menuTitles.first ?? "nil")")
+            check(
+                "status item: a waiting break offers Start and Skip Break",
+                item.menuTitles.contains("Start \(minutes) min Break")
+                    && item.menuTitles.contains("Skip Break, Start Focus"), "menu is \(item.menuTitles)")
+            perform(item, "Start \(minutes) min Break")
+            check(
+                "status item: Start Break runs the break",
+                timer.state == .running(.shortBreak, endsAt: clock.date.addingTimeInterval(Config.pomodoroShortBreak)),
+                "state is \(timer.state)")
+            check(
+                "status item: a running break shows its clock",
+                item.buttonTitle == title(Config.pomodoroShortBreak), "got \(item.buttonTitle ?? "nil")")
+        }
+        clock.advance(10)
+        timer.tickForSelfTest()
+        perform(item, "Pause Break")
         check(
-            "status item: a break's menu offers End Break", item.menuTitles.contains("End Break"),
+            "status item: a paused break offers Resume Break", item.menuTitles.contains("Resume Break"),
             "menu is \(item.menuTitles)")
+        perform(item, "Start Focus Now")
+        check(
+            "status item: Start Focus Now replaces the break with focus 2",
+            timer.state == .running(.focus, endsAt: clock.date.addingTimeInterval(Config.pomodoroFocus))
+                && timer.completedFocusSessions == 1, "state is \(timer.state)")
         check(
             "alert: skipping plays no sound and posts nothing",
             recorder.sounds.isEmpty && recorder.notifications.isEmpty)
 
-        perform(item, "Stop")
+        perform(item, "Stop Pomodoro")
         check("status item: Stop makes the timer idle", timer.state == .idle, "state is \(timer.state)")
         check("status item: removed when idle", !item.isShown)
         check(
             "alert: stopping plays no sound and posts nothing",
             recorder.sounds.isEmpty && recorder.notifications.isEmpty)
+    }
+
+    // MARK: Timer face
+
+    private static func menuFace() {
+        let total = Config.pomodoroSessionsBeforeLongBreak
+        let short = PomodoroPhase.shortBreak
+        let later = Date(timeIntervalSince1970: 1_800_000_000)
+        func face(_ state: PomodoroState, _ left: TimeInterval, _ length: TimeInterval, done: Int = 1) -> String {
+            var endTime: String?
+            if case .running = state { endTime = "14:32" }
+            let content = PomodoroMenuContent(
+                state: state, remaining: left, phaseLength: length, completedFocusSessions: done, endTime: endTime)
+            guard let content else { return "nil" }
+            let percent = Int((content.progress * 100).rounded())
+            return [content.clock, content.badge, "\(content.tint)", "\(percent)%", content.subtitle, content.cycle]
+                .joined(separator: " | ")
+        }
+        func expect(_ name: String, _ got: String, _ wanted: String) {
+            check("face: \(name)", got == wanted, "got \(got)")
+        }
+        let one = "●" + String(repeating: "○", count: total - 1)
+
+        expect("none while idle", face(.idle, 0, 0), "nil")
+        expect(
+            "running focus", face(.running(.focus, endsAt: later), 1125, 1500),
+            "18:45 | FOCUS 2 OF \(total) | focus | 25% | Ends at 14:32 | \(one)")
+        expect(
+            "a typed 50 min session fills by its own length", face(.running(.focus, endsAt: later), 2400, 3000),
+            "40:00 | FOCUS 2 OF \(total) | focus | 20% | Ends at 14:32 | \(one)")
+        expect(
+            "a paused focus session is grey and says what's next", face(.paused(.focus, remaining: 600), 600, 1500),
+            "10:00 | PAUSED | neutral | 60% | Focus 2 of \(total), then a \(short.minutes) min short break | \(one)")
+        expect(
+            "a waiting break is green, empty and ready",
+            face(.ready(short), short.duration, short.duration),
+            "\(PomodoroTimer.format(short.duration)) | SHORT BREAK | rest | 0% | Ready when you are | \(one)")
+        expect(
+            "a running break says when focus is back", face(.running(short, endsAt: later), 150, 300),
+            "2:30 | SHORT BREAK | rest | 50% | Back to focus at 14:32 | \(one)")
+        expect(
+            "a paused long break", face(.paused(.longBreak, remaining: 60), 60, 600, done: total),
+            "1:00 | PAUSED | neutral | 90% | Long break, then a new cycle | \(String(repeating: "●", count: total))")
+
+        // Through the status item, with the timer's phase length.
+        let clock = TestClock()
+        let timer = makeTimer(clock)
+        let item = PomodoroStatusItem(timer: timer)
+        timer.connect(to: item)
+        timer.startFocus(minutes: 50)
+        check("face: the timer keeps a typed length", timer.phaseLength == 3000, "\(timer.phaseLength)")
+        clock.advance(600)
+        timer.tickForSelfTest()
+        check("face: not filled while the menu is closed", item.faceForSelfTest.contentForSelfTest == nil)
+        item.openForSelfTest()
+        let shown = item.faceForSelfTest.contentForSelfTest
+        let progress = shown?.progress ?? -1
+        check("face: the menu shows the running session", shown?.clock == "40:00", shown?.clock ?? "nil")
+        check("face: and how much has gone by", abs(progress - 0.2) < 0.0001, "\(progress)")
+        clock.advance(1)
+        timer.tickForSelfTest()
+        check(
+            "face: it follows the clock while open", item.faceForSelfTest.contentForSelfTest?.clock == "39:59",
+            item.faceForSelfTest.contentForSelfTest?.clock ?? "nil")
+        SelfTest.render(item.faceForSelfTest, as: "pomodoro-menu-focus")
+        timer.skip()
+        check("face: a break takes its own length", timer.phaseLength == short.duration, "\(timer.phaseLength)")
+        SelfTest.render(item.faceForSelfTest, as: "pomodoro-menu-break")
+        item.closeForSelfTest()
+        timer.stop()
     }
 
     // MARK: Phase ends
@@ -225,7 +342,7 @@ enum PomodoroTests {
         let breakState: PomodoroState =
             Config.pomodoroAutoStartBreaks
             ? .running(.shortBreak, endsAt: clock.date.addingTimeInterval(Config.pomodoroShortBreak))
-            : .paused(.shortBreak, remaining: Config.pomodoroShortBreak)
+            : .ready(.shortBreak)
         check("phase end: focus leads to a short break", timer.state == breakState, "state is \(timer.state)")
         check(
             "phase end: focus plays the sound once", recorder.sounds == [Config.pomodoroSound],
@@ -375,8 +492,7 @@ enum PomodoroTests {
             "late wake: the focus session ends quietly", recorder.sounds.isEmpty && recorder.notifications.isEmpty,
             "sounds \(recorder.sounds)")
         check(
-            "late wake: the break waits paused",
-            timer.state == .paused(.shortBreak, remaining: Config.pomodoroShortBreak),
+            "late wake: the break waits ready", timer.state == .ready(.shortBreak),
             "state is \(timer.state)")
         check(
             "late wake: the focus session still counts", timer.completedFocusSessions == 1,
@@ -423,13 +539,13 @@ enum PomodoroTests {
             #"{"phase":"focus","endsAt":"\#(iso.string(from: future))","completedFocusSessions":2}"#,
             .running(.focus, endsAt: future), count: 2)
         expect(
-            "running, ended while quit: the break waits paused",
+            "running, ended while quit: the break waits ready",
             #"{"phase":"focus","endsAt":"\#(iso.string(from: past))","completedFocusSessions":1}"#,
-            .paused(.shortBreak, remaining: Config.pomodoroShortBreak), count: 2)
+            .ready(.shortBreak), count: 2)
         expect(
             "running, ended while quit: the long break when due",
             #"{"phase":"focus","endsAt":"\#(iso.string(from: past))","completedFocusSessions":\#(longBreakAfter)}"#,
-            .paused(.longBreak, remaining: Config.pomodoroLongBreak))
+            .ready(.longBreak))
         expect(
             "running break, ended while quit: idle",
             #"{"phase":"shortBreak","endsAt":"\#(iso.string(from: past))","completedFocusSessions":1}"#,
@@ -438,6 +554,26 @@ enum PomodoroTests {
             "paused",
             #"{"phase":"shortBreak","remaining":120,"completedFocusSessions":1}"#,
             .paused(.shortBreak, remaining: 120), count: 1)
+        expect(
+            "ready: neither an end nor time left",
+            #"{"phase":"shortBreak","completedFocusSessions":1,"phaseLength":300}"#,
+            .ready(.shortBreak), count: 1)
+        for saved in [0, 1, 99999] {
+            let timer = restored(#"{"phase":"shortBreak","completedFocusSessions":1,"phaseLength":\#(saved)}"#)
+            check(
+                "restore: a ready break takes Config's length, not a saved \(saved)",
+                timer.phaseLength == Config.pomodoroShortBreak, "\(timer.phaseLength)")
+            timer.stop()
+        }
+        let fullBreak = Int(Config.pomodoroShortBreak)
+        expect(
+            "an older build's waiting break, paused at its full length, reads as ready",
+            #"{"phase":"shortBreak","remaining":\#(fullBreak),"completedFocusSessions":1}"#,
+            .ready(.shortBreak), count: 1)
+        expect(
+            "a break paused at its full length with a saved length stays paused",
+            #"{"phase":"shortBreak","remaining":\#(fullBreak),"completedFocusSessions":1,"phaseLength":\#(fullBreak)}"#,
+            .paused(.shortBreak, remaining: Config.pomodoroShortBreak), count: 1)
         expect(
             "end too far ahead: idle",
             #"{"phase":"focus","endsAt":"\#(iso.string(from: farFuture))","completedFocusSessions":0}"#,
@@ -478,6 +614,13 @@ enum PomodoroTests {
         check(
             "restore: a paused session survives a relaunch", second.state == paused,
             "saved \(paused), read \(second.state)")
+        first.skip()
+        let ready = first.state
+        let third = makeTimer(clock, file: file)
+        check(
+            "restore: the phase after it survives a relaunch, ready or running", third.state == ready,
+            "saved \(ready), read \(third.state)")
+        third.stop()
         check("restore: plays no alert", recorder.sounds.isEmpty && recorder.notifications.isEmpty)
         first.stop()
         second.stop()
@@ -534,12 +677,16 @@ enum PomodoroTests {
             "relaunch-read: the paused focus session is back", timer.state.phase == .focus && timer.state.isPaused,
             "state is \(timer.state)")
         let remaining = timer.remaining() ?? 0
+        check(
+            "relaunch-read: the session's typed length is back", timer.phaseLength == 60, "\(timer.phaseLength)")
         check("relaunch-read: about a minute left", remaining > 50 && remaining <= 60, "remaining \(remaining)")
         check("relaunch-read: the menu bar item is back", item.isShown)
         check(
             "relaunch-read: the menu bar shows the time left", [" 1:00", " 0:59"].contains(item.buttonTitle ?? ""),
             "got \(item.buttonTitle ?? "nil")")
-        check("relaunch-read: the menu offers Resume", item.menuTitles.contains("Resume"), "menu is \(item.menuTitles)")
+        check(
+            "relaunch-read: the menu offers Resume Focus", item.menuTitles.contains("Resume Focus"),
+            "menu is \(item.menuTitles)")
         timer.stop()
         check("relaunch-read: Stop removes the menu bar item", !item.isShown)
     }

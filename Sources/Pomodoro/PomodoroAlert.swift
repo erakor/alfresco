@@ -61,7 +61,7 @@ enum PomodoroAlert {
             guard let breakPhase = next.phase else { return ("Focus session done", "") }
             let minutes = breakPhase.minutes
             let kind = breakPhase == .longBreak ? "long break" : "break"
-            if next.isPaused {
+            if case .ready = next {
                 return ("Focus session done", "Your \(minutes) min \(kind) is waiting in the menu bar.")
             }
             return ("Focus session done", "Time for a \(minutes) min \(kind).")
